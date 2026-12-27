@@ -1,0 +1,34 @@
+
+.briefpage{max-width:1060px;margin:auto;overflow-wrap:anywhere}
+.heroBrief{position:relative;isolation:isolate;border-radius:25px;overflow:hidden;padding:24px 32px 32px;background:linear-gradient(100deg,#181126 8%,#331955 70%,#1d1036);border:1px solid #ffffff1a}
+.heroBrief:before{content:'';position:absolute;inset:0 0 0 32%;z-index:-1;background:linear-gradient(90deg,#281641,transparent 58%),linear-gradient(0deg,#180e29a6,transparent 50%),var(--art) center 29%/cover;mask-image:linear-gradient(90deg,transparent,#000 43%)}
+.briefActions,.bc,.net,.copyrow,.assetrow{display:flex;align-items:center;gap:12px}
+.briefActions,.copyrow{justify-content:space-between}
+.briefActions{margin-bottom:62px}
+.briefActions>div{display:flex;gap:8px}
+.glassB,.return{background:#160c24a8;backdrop-filter:blur(15px);border:1px solid #ffffff35;padding:9px 14px;border-radius:14px;color:#fff;font-size:14px;font-weight:800}
+.bc{font-size:14px;color:#ddd3f3}.bc .status{padding:5px 12px;background:#1a102f}.bc .done{color:#ffacbf}
+.desk .heroBrief h2{font-size:clamp(34px,4vw,54px);max-width:68%;margin:12px 0 8px}
+.desk .heroBrief p{max-width:53%;font-size:16px;line-height:1.55;color:#f1eafd;margin:0;text-shadow:0 1px 5px #16082e}
+.briefgrid{display:grid;grid-template-columns:minmax(0,1fr) 32%;gap:20px;margin-top:22px;align-items:start}
+.rightBrief,.briefnav{position:sticky;top:14px}
+.briefnav{display:flex;background:#130d20f7;z-index:2;top:0;padding:12px 0;gap:6px;flex-wrap:wrap}
+.briefnav button{padding:9px 12px;color:#cec4e0;font-size:14px;font-weight:800;border-radius:12px;background:#ffffff06}
+.briefnav button.chosen{color:#ffd27b;background:#ffbc311c}
+.briefpage section,.bfedit{background:linear-gradient(130deg,#231a35,#191327);border:1px solid #ffffff17;padding:22px;border-radius:20px;margin-bottom:16px;scroll-margin-top:84px}
+.briefpage h3{margin:0 0 16px;font-size:22px}.briefpage h3 span{color:#c69aff}.briefpage p{line-height:1.6;margin:14px 0 0}
+.networkBox{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;gap:8px;align-items:center;padding:17px 0;border-bottom:1px solid #ffffff12}
+.net{gap:7px}.net i{display:grid;place-items:center;width:30px;height:30px;background:#0b0a10;border-radius:10px;font:800 21px Nunito;color:white}.net .n1{background:linear-gradient(135deg,#673cfa,#dd197a,#ff9935)}.net .n2{background:#2c6de2}
+.networkBox div:first-of-type b{color:#ffda8b}
+.fund .row{font-size:13px;color:#cabedc;flex-wrap:wrap}.briefpage .fund strong,.example strong{font-size:32px;color:#ffcf61}
+.rightBrief .primary,.rightBrief .sub,.closed{width:100%;margin-top:19px}
+.closed{display:block;text-align:center;padding:12px;color:#c2b9cd;border-radius:12px;background:#ffffff0a}
+.fund:has(.closed) .bar i{background:#fa697c}
+.example label{font-size:14px}.example select,.example input{padding:10px}.example strong{margin-top:16px}
+.briefpage ul{padding:0;margin:0;list-style:none}.briefpage li{display:flex;gap:12px;line-height:1.55;margin-bottom:12px}.briefpage li span{color:#88ebc5;font-weight:bold}.briefpage ul.avoid span{color:#fc8793}.briefpage ul+h3{margin-top:24px}
+.assetrow video{width:116px;margin:0;aspect-ratio:9/16;object-fit:cover}.assetrow p{margin:6px 0 14px}.copyrow{padding:13px 0;border-bottom:1px solid #ffffff14}.copyrow:last-child{border:0}.desk .copyrow .sub{padding:7px 12px;min-height:36px;font-size:14px}
+.bfedit{margin-top:18px;padding:14px}.bfedit summary{color:#dfc4ff;font-weight:800;cursor:pointer}
+@media(max-width:1210px){.networkBox{grid-template-columns:repeat(3,1fr)}.networkBox>.net{grid-column:span 3}.briefpage section{padding:17px}.briefgrid{gap:13px}}
+@media(max-width:1020px){.briefgrid{grid-template-columns:1fr}.rightBrief{position:static;grid-row:1;display:grid;grid-template-columns:1fr 1fr;gap:12px}.rightBrief section{margin:0}.rightBrief section:only-child{grid-column:1/-1}.desk .heroBrief p{max-width:68%}}
+@media(max-width:650px){.heroBrief{padding:14px 14px 20px}.heroBrief:before{inset:0;mask-image:linear-gradient(0deg,transparent,#000 90%);background:linear-gradient(0deg,#170b25f7,transparent),var(--art) center 25%/cover}.briefActions{margin-bottom:105px;gap:4px}.glassB,.return{font-size:12px;padding:8px}.glassB svg{width:15px}.desk .heroBrief p,.desk .heroBrief h2{max-width:none}.rightBrief{display:block}.rightBrief section{margin-bottom:12px}.briefnav{gap:3px}.briefnav button{font-size:12px;padding:8px 6px}.networkBox small{font-size:12px}.networkBox{font-size:14px}.assetrow video{width:92px}.assetrow .sub{font-size:13px;padding:9px}.briefpage .copyrow{font-size:14px}.bc{font-size:13px}.briefpage section{scroll-margin-top:106px}}
+
