@@ -8,7 +8,7 @@ function config(p){
  const ig=p==='instagram'
  return {ig,id:ig?env.INSTAGRAM_APP_ID:env.TIKTOK_CLIENT_KEY,
  secret:ig?env.INSTAGRAM_APP_SECRET:env.TIKTOK_CLIENT_SECRET,
- redirect:origin+(ig?'/api/social?provider=instagram':'/api/social/tiktok')}
+ redirect:origin+'/api/social/'+(ig?'instagram':'tiktok')}
 }
 function check(ok,status=400,label=''){if(!ok)throw Object.assign(Error('Invalid request'+(label?' · '+label:'')),{status})}
 async function call(url,options={}){
@@ -72,7 +72,8 @@ module.exports=async function social(req,res){
  try{
   check(req.headers.host===new URL(origin).host,403,'host='+req.headers.host)
   check(callback||req.method==='POST',405,'metoda')
-  const p=callback?(req.url.split('?')[0]==='/api/social/tiktok'?'tiktok':req.query.provider):req.body?.provider
+  const route=req.url.split('?')[0]
+  const p=callback?(providers.find(x=>route==='/api/social/'+x)||req.query.provider):req.body?.provider
   const valid=providers.includes(p)
   const c=config(p)
   if(callback){

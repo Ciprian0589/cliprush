@@ -22,6 +22,10 @@
   "buildCommand": "node build.cjs && node check.cjs && node test.cjs",
   "rewrites": [
     {
+      "source": "/api/social/instagram",
+      "destination": "/api/social?provider=instagram"
+    },
+    {
       "source": "/api/social/tiktok",
       "destination": "/api/social?provider=tiktok"
     }
