@@ -66,3 +66,17 @@ main h2{font-size:clamp(23px,3vw,28px)}
 #campaign select{color-scheme:dark}
 #campaign [hidden]{display:none}
 @media(max-width:680px){.formatGrid{grid-template-columns:1fr;gap:10px}.formatGrid label{padding:15px;font-size:14px}.formatGrid b{font-size:19px}.formatTabs button{padding:8px 11px}}
+
+.control .btn{display:inline-block;margin:8px 0}
+.control details{border-top:1px solid #fff2}
+.control summary{color:#e2d4ff;font-weight:800}
+.control select{color-scheme:dark}
+.control textarea{min-height:96px;resize:vertical}
+.control li{padding:14px 0;border-bottom:1px solid #fff1}
+.control li p{margin:6px 0}
+.warning,.alertText{color:#ffdc91}
+.warning{padding:16px;background:#ffb04312;border:1px solid #ffb04355;border-radius:14px;margin-bottom:18px}
+.trend{margin:20px auto}
+.trend div{display:grid;grid-template-columns: minmax(110px,auto) 1fr auto;gap:12px;align-items:center}
+.trend progress{margin:0;min-width:0}
+@media(max-width:600px){.trend small{font-size:11px;letter-spacing:0}.trend div{gap:6px}.control ol{padding-left:16px}}
