@@ -10,10 +10,13 @@ function config(p){
  secret:ig?env.INSTAGRAM_APP_SECRET:env.TIKTOK_CLIENT_SECRET,
  redirect:origin+(ig?'/api/social?provider=instagram':'/api/social/tiktok')}
 }
-function check(ok,status=400){if(!ok)throw Object.assign(Error('Invalid request'),{status})}
+function check(ok,status=400,label=''){if(!ok)throw Object.assign(Error('Invalid request'+(label?' · '+label:'')),{status})}
 async function call(url,options={}){
  const r=await fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(8000)})
- check(r.ok,r.status===409?409:502)
+ if(!r.ok){
+  const body=await r.text().catch(()=>'')
+  throw Object.assign(Error('upstream '+r.status+' '+new URL(url).host+new URL(url).pathname+' '+body.slice(0,300)),{status:r.status===409?409:502})
+ }
  return r.status===204?null:r.json()
 }
 function crypt(secret,scope,value,decode=false){
@@ -34,9 +37,9 @@ const rest=(path,method='GET',body)=>call(db+'/rest/v1/'+path,{method,headers:{
  Prefer:method==='POST'?'resolution=merge-duplicates,return=representation':'return=minimal'
 },body:body?JSON.stringify(body):undefined})
 async function creator(uid){
- check(/^[a-f0-9-]{36}$/i.test(uid),403)
+ check(/^[a-f0-9-]{36}$/i.test(uid),403,'uid')
  const rows=await rest('profiles?select=account_role&id=eq.'+uid)
- check(rows[0]?.account_role==='creator',403)
+ check(rows[0]?.account_role==='creator',403,'rol='+(rows[0]?.account_role??'lipsa'))
 }
 async function exchange(c,code){
  const common={client_secret:c.secret,grant_type:'authorization_code',code,redirect_uri:c.redirect}
@@ -44,10 +47,10 @@ async function exchange(c,code){
   const form=new FormData()
   for(const [k,v] of Object.entries({...common,client_id:c.id}))form.append(k,v)
   const short=await call('https://api.instagram.com/oauth/access_token',{method:'POST',body:form})
-  check(short.access_token,502)
+  check(short.access_token,502,'ig-token-scurt')
   const result=await call('https://graph.instagram.com/access_token?'+new URLSearchParams({
    grant_type:'ig_exchange_token',client_secret:c.secret,access_token:short.access_token}))
-  check(result.access_token,502)
+  check(result.access_token,502,'ig-token-lung')
   const me=await call('https://graph.instagram.com/me?fields=id,username',{headers:{Authorization:'Bearer '+result.access_token}})
   return {id:me.id,name:me.username&&'@'+me.username,result}
  }
@@ -67,23 +70,24 @@ module.exports=async function social(req,res){
  const finish=status=>{res.writeHead(303,{Location:'/cont.html#social-'+status});res.end()}
  const cookie=(p,v,ttl)=>res.setHeader('Set-Cookie','__Host-cr-'+p+'='+v+'; Max-Age='+ttl+'; Path=/; Secure; HttpOnly; SameSite=Lax')
  try{
-  check(req.headers.host===new URL(origin).host,403)
-  check(callback||req.method==='POST',405)
+  check(req.headers.host===new URL(origin).host,403,'host='+req.headers.host)
+  check(callback||req.method==='POST',405,'metoda')
   const p=callback?(req.url.split('?')[0]==='/api/social/tiktok'?'tiktok':req.query.provider):req.body?.provider
   const valid=providers.includes(p)
   const c=config(p)
   if(callback){
-   check(valid&&c.id&&c.secret&&env.SUPABASE_SECRET_KEY)
+   check(valid&&c.id&&c.secret&&env.SUPABASE_SECRET_KEY,400,'config valid='+valid+' id='+!!c.id+' secret='+!!c.secret+' supabase='+!!env.SUPABASE_SECRET_KEY)
    const raw=(req.headers.cookie||'').split(/; */).find(x=>x.startsWith('__Host-cr-'+p+'='))?.split('=')[1]
-   check(raw)
+   check(raw,400,'cookie lipsa')
    const s=crypt(c.secret,'state:'+p,raw,true)
-   check(s.exp>Date.now()&&s.nonce===req.query.state)
+   check(s.exp>Date.now(),400,'state expirat')
+   check(s.nonce===req.query.state,400,'state nepotrivit')
    cookie(p,'',0)
    if(req.query.error)return finish('cancel')
-   check(typeof req.query.code==='string'&&req.query.code.length>0)
+   check(typeof req.query.code==='string'&&req.query.code.length>0,400,'cod lipsa')
    await creator(s.uid)
    const {id,name,result}=await exchange(c,req.query.code)
-   check(typeof id==='string'&&id&&typeof name==='string'&&name&&Number(result.expires_in)>0,502)
+   check(typeof id==='string'&&id&&typeof name==='string'&&name&&Number(result.expires_in)>0,502,'campuri id='+!!id+' nume='+!!name+' expira='+result.expires_in)
    const credentials=crypt(c.secret,'tokens:'+p+':'+s.uid+':'+id,{access:result.access_token,refresh:result.refresh_token,scope:result.scope})
    await rest('social_connections?on_conflict=creator_id,provider&select=provider','POST',{
     creator_id:s.uid,provider:p,external_id:id,display_name:name,credentials,
@@ -118,6 +122,7 @@ module.exports=async function social(req,res){
    {client_key:c.id,scope:'user.info.basic'})})
   return res.json({url:(c.ig?'https://www.instagram.com/oauth/authorize?':'https://www.tiktok.com/v2/auth/authorize/?')+params})
  }catch(e){
+  console.error('[social]',req.method,req.url,'status='+(e&&e.status),(e&&e.message)||e,(e&&e.cause&&e.cause.message)||'')
   if(callback)return finish(e.status===409?'duplicate':'error')
   res.status(e.status||502).json({error:'social_unavailable'})
  }
