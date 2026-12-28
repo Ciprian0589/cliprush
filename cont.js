@@ -35,7 +35,7 @@ const icon=k=>`<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24
 const allowed=r=>r==='brand'||r==='creator'
 function choose(join=false){
  main.innerHTML=`<section class="card auth"><small>${join?'FINALIZEAZĂ PROFILUL':'PASUL 1 DIN 2'}</small><h1>Creator sau brand?</h1><p>Alege cum vrei să folosești ClipRush.</p>
- ${['creator','brand'].map(r=>`<button class="pick" data-nav="${join?'join':'new'}-${r}"><i>${icon(r)}</i><span><b>${labels[r]}</b>${r==='creator'?'Editez și public clipuri pentru campanii.':'Lansez campanii și urmăresc rezultatele.'}</span>${icon('arrow')}</button>`).join('')}
+ ${['creator','brand'].map(r=>`<button class="pick" data-nav="${join?'join':'new'}-${r}"><i>${icon(r)}</i><span><b>${labels[r]}</b>${r==='creator'?'Filmez UGC sau editez clipuri pentru campanii.':'Lansez campanii și urmăresc rezultatele.'}</span>${icon('arrow')}</button>`).join('')}
  ${join?'':'<button class="switch" data-nav="login">Ai deja cont? Intră în cont</button>'}</section>`
 }
 function login(role){
@@ -54,12 +54,81 @@ function profile(role){
  main.innerHTML=`<form class="card auth" id="join"><small>PROFIL · ${labels[role]}</small><h1>Completează profilul</h1>${nameField(role)}<button class="go">Salvează profilul</button><button type="button" class="switch" data-nav="join">Schimbă tipul contului</button></form>`
 }
 const number=(title,name,min,step='0.01',required=true)=>`<label>${title}<input type="number" step="${step}" min="${min}" name="${name}" ${required?'required':''}></label>`
-function create(){return `<form id="campaign"><article><small>01 / CONȚINUT</small><label>Titlul campaniei<input name="title" minlength="3" maxlength="100" required></label><label>Brief, reguli și linkuri către materiale autorizate<textarea rows="6" name="brief" minlength="10" maxlength="4000" required></textarea></label></article><article><small>02 / BUGET ȘI TARIFE</small><div class="grid">${number('Buget (lei)','budget',1)}${number('Lei / 1.000 vizualizări','rate',0.01)}${number('Prag de vizualizări','minimum',0,1)}${number('Plafon per clip (lei)','cap',0.01)}</div><p>Bifează platformele acceptate. Lasă tariful opțional gol pentru a folosi tariful de bază.</p><div class="grid">${Object.entries(net).map(([v,n])=>`<div class="tile"><label><input type="checkbox" name="use${v}"> ${n}</label>${number('Lei / 1.000 · opțional',v,0.01,0.01,false)}</div>`).join('')}</div></article><button class="go">Trimite spre aprobare</button></form>`}
+const formats={
+ clipping:['Clipping','Creatorul montează materialele furnizate de brand.'],
+ performance:['UGC Performance','Filmări originale, remunerate în funcție de vizualizări.'],
+ product:['UGC Product','Brandul oferă produsul și plătește vizualizările eligibile.'],
+ hybrid:['UGC Hybrid','Sumă fixă pentru clipul aprobat și bonus pentru vizualizări.']
+}
+let formatFilter='all'
+function formatOf(c){
+ const line=String(c.brief).split('\n',1)[0]
+ return Object.keys(formats).find(k=>line==='Format · '+formats[k][0])||'clipping'
+}
+function options(){
+ return `<article class="formats"><small>FORMATUL CAMPANIEI</small><h2>Ce vor crea participanții?</h2><div class="formatGrid">${Object.entries(formats).map(([k,[name,hint]])=>`<label><input type="radio" name="format" required value="${k}"><span>${icon(k==='clipping'?'clips':k==='product'?'brand':k==='hybrid'?'wallet':'creator')}<b>${name}</b></span>${hint}</label>`).join('')}</div></article>`
+}
+function ugcFields(k){
+ if(k==='clipping')return ''
+ return `<article><small>PRODUCȚIE UGC</small><h2>${formats[k][0]}</h2>
+ <div class="grid"><label>Durată în secunde<input required type="number" min="5" max="600" name="seconds" value="30"></label>
+ <label>Stil de filmare<select name="style"><option>Demonstrație</option><option>Unboxing</option><option>Tutorial</option><option>Prezentare în fața camerei</option><option>Voice-over</option><option>La alegerea creatorului</option></select></label>
+ <label>Utilizare în reclame<select name="ads"><option>Fără reclame plătite</option><option>3 luni</option><option>6 luni</option><option>12 luni</option></select></label></div>
+ <label>Ce trebuie să apară în filmare<textarea name="shots" required minlength="5" maxlength="450" rows="3" placeholder="Ex. Arată produsul în primele 3 secunde și demonstrează cum îl folosești."></textarea></label>
+ <label>Exemplu video (opțional)<input type="url" pattern="https://.+" name="example" maxlength="300" placeholder="https://…"></label>
+ ${k==='product'?'<label>Produs oferit<input name="product" required maxlength="100"></label><label>Condiții de livrare<input name="shipping" maxlength="180" required placeholder="Zone, termen și transport. Fără adrese personale."></label>':''}
+ ${k==='hybrid'?number('Sumă fixă per clip aprobat (lei)','fixed',0.01):''}
+ ${k!=='performance'?number('Număr de creatori · un clip per creator','slots',1,1)+'<p>Confirmă participarea individual înainte de filmare. Selecția, livrarea și plățile se gestionează manual.</p>':''}
+ <label><input type="checkbox" name="preview"> Solicit aprobarea montajului înainte de postare</label>
+ <label>Instrucțiuni de colaborare<input name="contact" maxlength="240" ${k!=='performance'?'required':''} placeholder="Canalul de contact al brandului pentru confirmări"></label>
+ <p>Drepturile de utilizare se confirmă separat cu creatorul. Nu include date private în brief.</p></article>`
+}
+// Store the terms as a readable, version-compatible brief in the existing campaign RPC.
+function makeBrief(d){
+ const k=d.format
+ if(!Object.hasOwn(formats,k)||d.brief.trim().length<10)throw Error('Alege formatul și scrie un brief de minimum 10 caractere.')
+ const lines=['Format · '+formats[k][0]]
+ if(k!=='clipping'){
+ const clean=x=>String(x||'').trim().replace(/\s+/g,' ')
+ if(clean(d.shots).length<5||((d.preview||k!=='performance')&&!clean(d.contact)))throw Error('Completează cerințele de filmare și instrucțiunile de colaborare.')
+ lines.push('Filmări originale · '+d.style+' · '+d.seconds+' secunde','Cadre obligatorii · '+clean(d.shots),'Reclame · '+d.ads)
+ if(d.example)lines.push('Exemplu · '+clean(d.example))
+ if(k==='product'){
+ if(!clean(d.product)||!clean(d.shipping))throw Error('Completează produsul și condițiile de livrare.')
+ lines.push('Produs · '+clean(d.product),'Livrare · '+clean(d.shipping))
+ }
+ if(k==='hybrid'){
+ if(cents(d.fixed)*Number(d.slots)>=cents(d.budget))throw Error('Bugetul trebuie să acopere sumele fixe și să lase bani pentru bonusuri.')
+ lines.push('Sumă fixă per clip aprobat · '+money(cents(d.fixed))+' + bonus la 1.000 de vizualizări. Pragul și plafonul se aplică bonusului.')
+ }
+ if(k!=='performance')lines.push('Locuri propuse · '+d.slots+' · un clip per creator. Așteaptă confirmarea brandului înainte de filmare.')
+ lines.push(d.preview?'Trimite montajul brandului și obține aprobarea înainte de publicare.':'Poți publica fără aprobarea prealabilă a montajului.')
+ if(d.contact)lines.push('Colaborare · '+clean(d.contact))
+ }
+ const result=lines.join('\n')+'\n\n'+d.brief.trim()
+ if(result.length>4000)throw Error('Scurtează descrierea cu cel puțin '+(result.length-4000)+' caractere.')
+ return result
+}
+function catalog(campaigns,r,empty){
+ const visible=campaigns.filter(c=>formatFilter==='all'||(formatFilter==='ugc'?formatOf(c)!=='clipping':formatOf(c)===formatFilter))
+ return `<div class="formatTabs">${Object.entries({all:'Toate',clipping:'Clipping',ugc:'Toate UGC',performance:'Performance',product:'Product',hybrid:'Hybrid'}).map(([key,title])=>`<button data-format="${key}" aria-pressed="${formatFilter===key}">${title}</button>`).join('')}</div>`+(visible.map(c=>campaign(c,r)).join('')||(formatFilter==='all'?empty:'<article class="empty"><h2>Nicio campanie în această categorie</h2><button data-format="all">Toate campaniile</button></article>'))
+}
+document.addEventListener('change',e=>{
+ if(e.target.name!=='format')return
+ const k=e.target.value
+ $('#formBody').hidden=false
+ $('#ugcFields').innerHTML=ugcFields(k)
+ $('#briefLabel').textContent=k==='clipping'?'Brief și linkuri către materialele autorizate':'Brief, mesaj principal și restricții'
+ $('#fees').textContent=k==='hybrid'?'02 / BUGET TOTAL ȘI BONUSURI':'02 / BUGET ȘI TARIFE'
+})
+
+function create(){return `<form id="campaign">${options()}<div hidden id="formBody"><article><small>01 / CONȚINUT</small><label>Titlul campaniei<input name="title" minlength="3" maxlength="100" required></label><label><span id="briefLabel">Brief</span><textarea rows="5" name="brief" minlength="10" maxlength="3970" required></textarea></label></article><div id="ugcFields"></div><article><small id="fees">02 / BUGET ȘI TARIFE</small><div class="grid">${number('Buget (lei)','budget',1)}${number('Lei / 1.000 vizualizări','rate',0.01)}${number('Prag de vizualizări','minimum',0,1)}${number('Plafon per clip (lei)','cap',0.01)}</div><p>Bifează platformele acceptate. Lasă tariful opțional gol pentru a folosi tariful de bază.</p><div class="grid">${Object.entries(net).map(([v,n])=>`<div class="tile"><label><input type="checkbox" name="use${v}"> ${n}</label>${number('Lei / 1.000 · opțional',v,0.01,0.01,false)}</div>`).join('')}</div></article><button class="go">Trimite spre aprobare</button></div></form>`}
 const cmd=(act,id,s,label)=>`<button data-act="${act}" data-id="${id}" data-status="${s}">${label}</button>`
 function campaign(c,r){
- const open=available(c)
- return `<article><div class="line"><small>${esc(c.brand)}</small><span class="tag">${labels[c.status]||'Ciornă'}</span></div><h2>${esc(c.title)}</h2><p>${esc(c.brief)}</p><div class="grid">${(c.platforms||[]).map(p=>`<div class="tile">${net[p.platform]}<strong>${money(p.rate_bani_per_1000??c.base_rate_bani_per_1000)}</strong>la 1.000 de vizualizări<p>Prag · ${p.minimum_views}<br>Plafon · ${p.cap_bani?money(p.cap_bani):'Nespecificat'}</p></div>`).join('')}</div><p>${money(c.budget_bani-c.used_bani)} disponibili din ${money(c.budget_bani)}</p><progress value="${c.used_bani}" max="${c.budget_bani}"></progress>
- ${r==='creator'&&open?`<details><summary>Trimite un clip</summary><form id="clip-${c.id}"><label>Linkul complet al postării publice<input name="url" required type="url" placeholder="https://www.instagram.com/reel/…"></label><button class="go">Trimite spre verificare</button></form></details>`:''}
+ const open=available(c),kind=formatOf(c),ugc=kind!=='clipping'
+ const description=String(c.brief).replace(/^Format · (Clipping|UGC Performance|UGC Product|UGC Hybrid)\n/,'').trim()
+ return `<article><div class="line"><small>${esc(c.brand)} · <span class="typeBadge">${formats[kind][0]}</span></small><span class="tag">${labels[c.status]||'Ciornă'}</span></div><h2>${esc(c.title)}</h2><p>${esc(description)}</p><div class="grid">${(c.platforms||[]).map(p=>`<div class="tile">${net[p.platform]}<strong>${money(p.rate_bani_per_1000??c.base_rate_bani_per_1000)}</strong>${kind==='hybrid'?'bonus ':''}la 1.000 de vizualizări<p>Prag · ${p.minimum_views}<br>Plafon · ${p.cap_bani?money(p.cap_bani):'Nespecificat'}</p></div>`).join('')}</div><p>${money(c.budget_bani-c.used_bani)} disponibili din ${money(c.budget_bani)}</p><progress value="${c.used_bani}" max="${c.budget_bani}"></progress>
+ ${r==='creator'&&open?`<details><summary>Trimite un clip</summary><form id="clip-${c.id}">${ugc?'<label><input type="checkbox" required> Confirm că am filmat materialul original și am respectat condițiile și aprobările din brief.</label>':''}<label>Linkul complet al postării publice<input name="url" required type="url" placeholder="https://www.instagram.com/reel/…"></label><button class="go">Trimite spre verificare</button></form></details>`:''}
  ${r==='admin'?'<div class="actions">'+({pending:cmd('moderate',c.id,'active','Aprobă')+cmd('moderate',c.id,'rejected','Respinge'),active:cmd('moderate',c.id,'paused','Pauză')+cmd('moderate',c.id,'closed','Încheie'),paused:cmd('moderate',c.id,'active','Reia')}[c.status]||'')+'</div>':''}</article>`
 }
 const pageNames={home:'Acasă',campaigns:'Campanii',clips:'Clipuri',stats:'Statistici',activity:'Activitate',wallet:'Portofel',profile:'Profil',guide:'Ghid',create:'Campanie nouă',logout:'Ieșire'}
@@ -77,12 +146,12 @@ function render(){
  const stats=`<div class="grid metrics">${[['campaigns','Campanii active',active.length],['clips','Clipuri trimise',clips.length],['activity','În verificare',count],['stats','Vizualizări',clips.length&&clips.every(x=>x.views==null)?'—':total.toLocaleString('ro-RO')]].map(([k,t,n])=>`<button data-nav="${k}">${icon(k)}${t}<strong>${n}</strong></button>`).join('')}</div>`
  const blank=(k,title,text,cta)=>`<article class="empty"><i>${icon(k)}</i><h2>${title}</h2><p>${text}</p>${cta}</article>`
  const empty=blank('campaigns','Nicio campanie activă',creator?'Când un brand lansează o campanie, aici vei găsi materialele și tarifele.':owner?'Pregătește un brief, alege platformele și stabilește bugetul.':'Aici vor apărea campaniile trimise de branduri.',owner?action:button('guide','Vezi cum funcționează'))
- const guide=creator?[['Alege o campanie','Compară tariful pentru 1.000 de vizualizări, pragul minim și plafonul pe clip.'],['Editează și publică','Folosește materialele autorizate și publică pe o platformă acceptată de brand.'],['Trimite linkul','În Campanii, deschide „Trimite un clip” și introdu linkul public. Urmărește apoi starea în Clipurile mele.']]:owner?[['Pregătește campania','Adaugă un titlu, un brief și linkurile către materialele pentru creatori.'],['Stabilește bugetul','Alege platformele, tarifele și pragul minim. Trimite campania spre aprobare.'],['Urmărește rezultatele','În Clipuri vezi postările, iar în Statistici găsești vizualizările disponibile.']]:[['Campanii','Verifică briefurile și aprobă sau respinge campaniile în așteptare.'],['Clipuri','Deschide postarea și verifică respectarea briefurilor înainte de aprobare.']]
+ const guide=creator?[['Alege o campanie','Compară tariful pentru 1.000 de vizualizări, pragul minim și plafonul pe clip.'],['Filmează sau montează','Pentru UGC filmezi original. Pentru clipping montezi materialele primite. Verifică dacă ai nevoie de acord înainte să publici.'],['Trimite linkul','În Campanii, deschide „Trimite un clip” și introdu linkul public. Urmărește apoi starea în Clipurile mele.']]:owner?[['Pregătește campania','Alege Clipping sau UGC și descrie ce trebuie să conțină clipul.'],['Stabilește bugetul','Alege platformele, tarifele și pragul minim. Trimite campania spre aprobare.'],['Urmărește rezultatele','În Clipuri vezi postările, iar în Statistici găsești vizualizările disponibile.']]:[['Campanii','Verifică briefurile și aprobă sau respinge campaniile în așteptare.'],['Clipuri','Deschide postarea și verifică respectarea briefurilor înainte de aprobare.']]
  const intro=`<div class="grid">${guide.map(([t,d],i)=>`<article><small>0${i+1}</small><h3>${t}</h3><p>${d}</p></article>`).join('')}</div>`
  const recent=clips.map(x=>`<article><div class="line"><h2>${esc(x.title)}</h2><span class="tag">${labels[x.status]}</span></div><p>${net[x.platform]} · ${x.views==null?'Fără statistici încă':esc(x.views)+' vizualizări'}</p><div class="actions"><a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">Vezi clipul ↗</a>${r==='admin'&&x.status==='pending'?cmd('review',x.id,'approved','Aprobă')+cmd('review',x.id,'rejected','Respinge'):''}</div></article>`).join('')
  const pages={
  home:()=>stats+(r==='admin'?campaigns.filter(c=>c.status==='pending').map(c=>campaign(c,r)).join(''):'')+'<h2>Campanii active</h2>'+(active.length?active.slice(0,2).map(c=>campaign(c,r)).join('')+button('campaigns','Toate campaniile'):empty+intro),
- campaigns:()=>(creator&&active.length?'<p>Alege campania și apasă „Trimite un clip” pentru a adăuga linkul postării.</p>':'')+(campaigns.map(c=>campaign(c,r)).join('')||empty),
+ campaigns:()=>(creator&&active.length?'<p>Alege campania și apasă „Trimite un clip” pentru a adăuga linkul postării.</p>':'')+(catalog(campaigns,r,empty)),
  clips:()=>recent||blank('clips','Niciun clip trimis',creator?'Poți înscrie o postare din pagina unei campanii active.':'Clipurile trimise de creatori vor apărea aici.',button('campaigns','Vezi campaniile')),
  stats:()=>stats+'<h2>Rezultate pe platforme</h2><div class="grid">'+Object.entries(net).map(([k,t])=>{const arr=clips.filter(x=>x.platform===k),measured=arr.filter(x=>x.views!=null);return `<article><h3>${t}</h3>Clipuri · ${arr.length}<p>Vizualizări · ${measured.length?measured.reduce((n,x)=>n+Number(x.views),0).toLocaleString('ro-RO'):'—'}</p></article>`}).join('')+'</div><p>Se însumează doar vizualizările raportate.</p>',
  activity:()=>[...clips,...campaigns].sort((a,b)=>Date.parse(b.submitted_at||b.created_at)-Date.parse(a.submitted_at||a.created_at)).map(x=>`<article class="line"><span>${x.platform?net[x.platform]:'Campanie'} · ${esc(x.title)}</span><span class="tag">${labels[x.status]||'Ciornă'}</span>${button(x.platform?'clips':'campaigns','Deschide')}</article>`).join('')||blank('activity','Nicio activitate deocamdată','Aici poți verifica starea campaniilor și a clipurilor.',button('campaigns')),
@@ -99,7 +168,9 @@ async function perform(fn){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
+ if(b.dataset.format){formatFilter=b.dataset.format;render();return}
  const {nav:n,act,id,status}=b.dataset
+ if(n==='campaigns'||n==='logout')formatFilter='all'
  if(act)perform(()=>rpc(act,{id,status}))
  if(!n)return
  if(n==='logout')return perform(async()=>{try{await request('/auth/v1/logout?scope=local',{},true)}finally{clear()}})
@@ -137,8 +208,8 @@ document.addEventListener('submit',e=>{
  const platforms={}
  for(const v in net)if(d['use'+v])platforms[v]=d[v]?cents(d[v]):''
  if(!Object.keys(platforms).length)throw Error('Bifează cel puțin o platformă.')
- await rpc('campaign',{title:d.title,brief:d.brief,rate:cents(d.rate),budget:cents(d.budget),minimum:Number(d.minimum),cap:cents(d.cap),platforms})
- view='home';render();msg('Campania a fost trimisă spre aprobare.')}
+ await rpc('campaign',{title:d.title,brief:makeBrief(d),rate:cents(d.rate),budget:cents(d.budget),minimum:Number(d.minimum),cap:cents(d.cap),platforms})
+ formatFilter='all';view='campaigns';render();msg('Campania a fost trimisă spre aprobare.')}
  })
 })
 if(token){main.innerHTML='<button data-nav="logout">Ieșire</button>';perform(()=>rpc())}else login(brand||location.hash==='#signup'?'signup':null)

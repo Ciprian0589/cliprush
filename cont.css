@@ -49,3 +49,20 @@ main h2{font-size:clamp(23px,3vw,28px)}
  .auth{padding:24px 16px}.auth h1{font-size:30px}
  .line button{padding:9px;font-size:13px}.line{gap:5px}
 }
+
+.formatGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:22px}
+.formatGrid label{position:relative;cursor:pointer;margin:0;padding:20px;border:1px solid #fff2;border-radius:17px;background:#120d2188;font-size:15px;transition:background .18s,border-color .18s}
+.formatGrid label:hover{background:#ffffff0b}
+.formatGrid label:has(:checked){background:#ac78fb1c;border-color:#bc98ff}
+.formatGrid label:focus-within{outline:2px solid #ffcf5a;outline-offset:3px}
+.formatGrid input{position:absolute;right:17px;top:17px;margin:0;width:18px;height:18px;accent-color:#ffc84c}
+.formatGrid span{display:flex;align-items:center;gap:10px;margin:0 24px 8px 0;color:#ffe091}
+.formatGrid b{font:800 21px/1.2 'Baloo 2';color:#fff}
+.formatTabs{display:flex;gap:7px;flex-wrap:wrap;margin:20px 0}
+.formatTabs button{padding:9px 14px;border-radius:99px;font-size:14px}
+.formatTabs button[aria-pressed=true]{color:#ffdc79;border-color:#ffc13880;background:#ffbc2015}
+.typeBadge{color:#ffdc79;letter-spacing:0;font-size:14px}
+#campaign textarea{resize:vertical;line-height:1.55}
+#campaign select{color-scheme:dark}
+#campaign [hidden]{display:none}
+@media(max-width:680px){.formatGrid{grid-template-columns:1fr;gap:10px}.formatGrid label{padding:15px;font-size:14px}.formatGrid b{font-size:19px}.formatTabs button{padding:8px 11px}}

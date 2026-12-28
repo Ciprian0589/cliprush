@@ -172,15 +172,16 @@ function results(){
  return `<h2>${active?'Campanii active':'Campanii încheiate'} (${ids.length})</h2><div class="grid">${list(ids,i=>campaign(camps[i],i))||empty('Nicio campanie pentru selecția ta.')}</div>`})
 }
 function createCamp(){
- popup('Campanie nouă',`<p>Mod brand · Campanie locală cu material demonstrativ.</p>
+ popup('Campanie nouă',`<p>Mod brand · Campanie locală. Plățile simulate se calculează doar pentru vizualizări.</p>
+ <label>Format<select name="kind"><option>Clipping</option><option>UGC Performance</option><option>UGC Product</option><option>UGC Hybrid</option></select></label>
  <label>Nume<input required maxlength="45" name="title" placeholder="Numele campaniei"></label>
- <label>Material<select name="source">${list(camps.slice(0,3),(c,i)=>`<option value="${i}">${c.tag}</option>`)}</select></label>
- <label>Cerințe<textarea name="brief" required maxlength="500">Alege un moment memorabil și adaugă subtitrări în română.</textarea></label>
+ <label>Copertă demo<select name="source">${list(camps.slice(0,3),(c,i)=>`<option value="${i}">${c.tag}</option>`)}</select></label>
+ <label>Cerințe<textarea name="brief" required maxlength="500" placeholder="Descrie filmarea sau montajul, produsele, plata și drepturile de utilizare."></textarea></label>
  <div class="pair">${[['budget','Buget (lei)',3000],['rate','Lei / 1.000 viz.',2.5],['min','Prag vizualizări',10000],['cap','Plafon / clip (lei)',500]].map(([key,title,n])=>`<label>${title}<input type="number" required name="${key}" min="${key==='min'?1:0.01}" max="${key==='min'?1e9:1000000}" step="${key==='min'?1:0.01}" value="${n}"></label>`).join('')}</div>
  <label>Platformă<select name="network"><option value="">Toate</option>${list(nets,(n,j)=>`<option value="${j}">${n}</option>`)}</select></label>${briefFields({new:true},true)}${primary(admin?'Publică în demo':'Trimite spre aprobare')}`,d=>{
  if(!d.title.trim()||!d.brief.trim()||camps.some(c=>c.n.toLowerCase()===d.title.trim().toLowerCase()))return err('Completează cerințele și alege un nume unic.')
- let src=camps[d.source],c={n:d.title.trim(),tag:src.tag,v:src.v,budget:+d.budget,rate:+d.rate,min:+d.min,cap:+d.cap,brief:d.brief.trim(),channels:d.network===''?[0,1,2]:[+d.network]}
- Object.assign(c,fieldData(d,c,true));db.extra.push(c);camps.push({...c,used:0});networks.push(c.channels);cat=net=0;query='';record(camps.length-1).status=admin?'live':'pending';mode=0;logEvent('Campanie creată · '+c.n);if(admin)note('Campanie nouă · '+c.n);go('manage')
+ let src=camps[d.source],c={n:d.title.trim(),tag:d.kind==="Clipping"?src.tag:esc(d.kind),v:src.v,budget:+d.budget,rate:+d.rate,min:+d.min,cap:+d.cap,brief:d.brief.trim(),channels:d.network===''?[0,1,2]:[+d.network]}
+ if(d.kind.startsWith('UGC')){d.rules=d.rules||'Filmează material original conform cerințelor. Marchează colaborarea publicitară.';d.texts=d.texts||'Prezintă experiența ta cu produsul.'}Object.assign(c,fieldData(d,c,true));db.extra.push(c);camps.push({...c,used:0});networks.push(c.channels);cat=net=0;query='';record(camps.length-1).status=admin?'live':'pending';mode=0;logEvent('Campanie creată · '+c.n);if(admin)note('Campanie nouă · '+c.n);go('manage')
  })
 }
 function reviewItem(c){
