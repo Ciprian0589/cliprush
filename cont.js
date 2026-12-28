@@ -16,8 +16,24 @@ let socialSeq=0
 async function socialRequest(action,provider){
  const response=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,provider})})
  if(response.status===401){clear();throw Error('Intră din nou în cont.')}
- if(!response.ok)throw Error(response.status===503?'Conectarea se configurează. Revino în curând.':'Nu am putut accesa conturile. Încearcă din nou.')
+ if(!response.ok)throw Error(response.status===503?'Conectarea se configurează. Revino în curând.':response.status===409?'Accesul a expirat. Reconectează contul.':'Nu am putut accesa conturile. Încearcă din nou.')
  return response.json()
+}
+const nr=n=>n==null?'—':Number(n).toLocaleString('ro-RO')
+const dec=(n,d)=>n==null?'—':Number(n).toLocaleString('ro-RO',{minimumFractionDigits:d,maximumFractionDigits:d})
+function figures(a){
+ if(a.followers==null&&a.avg_likes==null)return '<p>Cifrele profilului nu au fost preluate încă.</p>'
+ const cell=(t,v)=>`<div class="tile">${t}<strong>${v}</strong></div>`
+ const note=[a.sampled_posts?'Mediile sunt calculate pe ultimele '+a.sampled_posts+' postări.':'',
+  a.profile_synced_at?'Actualizat '+new Date(a.profile_synced_at).toLocaleString('ro-RO'):''].filter(Boolean).join(' ')
+ return '<div class="grid">'+cell('Followeri',nr(a.followers))
+  +cell('Engagement',a.engagement_rate==null?'—':dec(a.engagement_rate,2)+'%')
+  +cell('Aprecieri / postare',dec(a.avg_likes,0))
+  +cell('Comentarii / postare',dec(a.avg_comments,1))
+  +cell('Postări',nr(a.media_count))+'</div>'+(note?'<p><small>'+note+'</small></p>':'')
+}
+function refreshSocial(p){
+ perform(async()=>{await socialRequest('refresh',p);await loadSocial();msg('Cifrele au fost actualizate.')})
 }
 async function loadSocial(){
  const seq=++socialSeq,box=$('#connections')
@@ -29,7 +45,7 @@ async function loadSocial(){
    const a=accounts.find(x=>x.provider===p), expired=a&&Date.parse(a.expires_at)<=Date.now()
    const title=a?esc(a.display_name):p==='instagram'?'Cont profesional de tip Creator sau Business':'Profilul tău TikTok'
    const status=a?(expired?'Acces expirat':'Conectat'):available.includes(p)?'Neconectat':'În configurare'
-   return `<article><small>${status.toUpperCase()}</small><h2>${net[p]}</h2><p>${title}</p>${a?'<p>Conectat pe '+new Date(a.connected_at).toLocaleDateString('ro-RO')+'</p>':''}<div class="actions">${available.includes(p)?'<button class="go" data-connect="'+p+'">'+(a?'Reconectează':'Conectează')+' '+net[p]+'</button>':''}${a?'<button data-unlink="'+p+'">Deconectează</button>':''}</div></article>`
+   return `<article><small>${status.toUpperCase()}</small><h2>${net[p]}</h2><p>${title}</p>${a?'<p>Conectat pe '+new Date(a.connected_at).toLocaleDateString('ro-RO')+'</p>'+figures(a):''}<div class="actions">${available.includes(p)?'<button class="go" data-connect="'+p+'">'+(a?'Reconectează':'Conectează')+' '+net[p]+'</button>':''}${a&&!expired?'<button data-refresh="'+p+'">Reîmprospătează cifrele</button>':''}${a?'<button data-unlink="'+p+'">Deconectează</button>':''}</div></article>`
   }).join('')
  }catch(e){if(seq===socialSeq)box.textContent=e.message}
 }
@@ -241,6 +257,7 @@ async function perform(fn){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
+ if(b.dataset.refresh)return refreshSocial(b.dataset.refresh)
  if(b.dataset.connect||b.dataset.unlink)return changeSocial(b.dataset.connect||b.dataset.unlink,!!b.dataset.unlink)
  if(b.dataset.queue){queue=b.dataset.queue;render();return}
  if(b.dataset.format){formatFilter=b.dataset.format;render();return}
