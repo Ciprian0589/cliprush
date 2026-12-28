@@ -19,7 +19,7 @@
       ]
     }
   ],
-  "buildCommand": "node build.cjs && node check.cjs && node test.cjs && node social.test.cjs && node social.profile.test.cjs && node social-ui.check.cjs",
+  "buildCommand": "node build.cjs && node check.cjs && node test.cjs && node social.test.cjs && node social.profile.test.cjs && node social-ui.check.cjs && node ui.check.cjs",
   "rewrites": [
     {
       "source": "/api/social/instagram",

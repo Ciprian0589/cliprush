@@ -12,7 +12,8 @@ if(backFromSocial){
  history.replaceState(null,'','cont.html')
  if(token)view='social'
 }
-let socialSeq=0
+let socialSeq=0,social=[],openId=null
+const verifiedSocial=()=>social.some(x=>Date.parse(x.expires_at)>Date.now())
 async function socialRequest(action,provider){
  const response=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,provider})})
  if(response.status===401){clear();throw Error('Intră din nou în cont.')}
@@ -31,6 +32,43 @@ function figures(a){
   +cell('Aprecieri / postare',dec(a.avg_likes,0))
   +cell('Comentarii / postare',dec(a.avg_comments,1))
   +cell('Postări',nr(a.media_count))+'</div>'+(note?'<p><small>'+note+'</small></p>':'')
+}
+async function uploadAvatar(file){
+ if(!/^image\/(jpeg|png|webp)$/.test(file.type))throw Error('Folosește o imagine JPG, PNG sau WebP.')
+ if(file.size>2*1024*1024)throw Error('Imaginea trebuie să aibă sub 2 MB.')
+ const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg'
+ const path=data.profile.id+'/avatar-'+Date.now()+'.'+ext
+ const res=await fetch(api+'/storage/v1/object/avatars/'+path,{method:'POST',
+  headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':file.type,'x-upsert':'true'},body:file})
+ if(!res.ok)throw Error(res.status===401?'Sesiunea a expirat. Intră din nou în cont.':'Nu am putut încărca imaginea.')
+ return path
+}
+const currentProfile=extra=>({name:data.profile.display_name,bio:data.profile.bio||'',
+ city:data.profile.city||'',website:data.profile.website||'',...extra})
+function socialSummary(v){
+ if(!v.length)return '<article class="warning"><h3>Niciun cont verificat</h3><p>Conectează Instagram sau TikTok ca să poți trimite clipuri în campanii.</p><button data-nav="social">Conectează un cont</button></article>'
+ return '<h3>Conturi verificate</h3><div class="grid">'+v.map(x=>`<div class="tile">${net[x.provider]}<strong>${esc(x.display_name)}</strong><p>${x.followers==null?'Fără cifre încă':nr(x.followers)+' followeri · '+(x.engagement_rate==null?'—':dec(x.engagement_rate,2)+'% engagement')}</p></div>`).join('')+'</div>'
+}
+function profilePage(pr,r,clips){
+ const verified=social.filter(x=>Date.parse(x.expires_at)>Date.now())
+ const approved=clips.filter(x=>x.status==='approved').length
+ const views=clips.reduce((n,x)=>n+Number(x.views||0),0)
+ const ava=pr.avatar_path?`<img class="ava" src="${esc(avatarUrl(pr.avatar_path))}" alt="Poza de profil">`:`<i class="ava">${esc(initialsOf(pr.display_name))}</i>`
+ const tile=(t,v)=>`<div class="tile">${t}<strong>${v}</strong></div>`
+ return `<article class="prof"><div class="head">${ava}<div class="who"><h2>${esc(pr.display_name)}</h2>
+  <div class="meta"><span class="tag">${labels[r]}</span>${pr.city?'<span>'+esc(pr.city)+'</span>':''}<span>Membru din ${new Date(pr.created_at).toLocaleDateString('ro-RO',{month:'long',year:'numeric'})}</span></div>
+  ${pr.bio?'<p>'+esc(pr.bio)+'</p>':''}
+  ${pr.website?'<p><a href="'+esc(pr.website)+'" target="_blank" rel="noopener noreferrer">'+esc(pr.website)+' ↗</a></p>':''}</div></div>
+ <div class="grid">${tile('Clipuri trimise',clips.length)}${tile('Aprobate',approved)}${tile('Vizualizări',views?views.toLocaleString('ro-RO'):'—')}${r==='creator'?tile('Conturi verificate',verified.length):''}</div>
+ ${r==='creator'?socialSummary(verified):''}
+ <details><summary>Editează profilul</summary><form id="profileForm">
+  <label>Poză de profil<input type="file" id="avatarFile" accept="image/jpeg,image/png,image/webp"></label>
+  <label>${r==='brand'?'Numele brandului':'Numele tău'}<input name="name" required minlength="2" maxlength="80" value="${esc(pr.display_name)}"></label>
+  <label>Descriere scurtă<textarea name="bio" rows="3" maxlength="300">${esc(pr.bio||'')}</textarea></label>
+  <label>Oraș<input name="city" maxlength="60" value="${esc(pr.city||'')}"></label>
+  <label>Website<input name="website" type="url" placeholder="https://exemplu.ro" value="${esc(pr.website||'')}"></label>
+  <button class="go">Salvează profilul</button></form></details>
+ <button data-nav="logout">${icon('logout')}Ieșire</button></article>`
 }
 function refreshSocial(p){
  perform(async()=>{await socialRequest('refresh',p);await loadSocial();msg('Cifrele au fost actualizate.')})
@@ -162,9 +200,14 @@ function makeBrief(d){
 }
 function catalog(campaigns,r,empty){
  const visible=campaigns.filter(c=>formatFilter==='all'||(formatFilter==='ugc'?formatOf(c)!=='clipping':formatOf(c)===formatFilter))
- return `<div class="formatTabs">${Object.entries({all:'Toate',clipping:'Clipping',ugc:'Toate UGC',performance:'Performance',product:'Product',hybrid:'Hybrid'}).map(([key,title])=>`<button data-format="${key}" aria-pressed="${formatFilter===key}">${title}</button>`).join('')}</div>`+(visible.map(c=>campaign(c,r)).join('')||(formatFilter==='all'?empty:'<article class="empty"><h2>Nicio campanie în această categorie</h2><button data-format="all">Toate campaniile</button></article>'))
+ return `<div class="formatTabs">${Object.entries({all:'Toate',clipping:'Clipping',ugc:'Toate UGC',performance:'Performance',product:'Product',hybrid:'Hybrid'}).map(([key,title])=>`<button data-format="${key}" aria-pressed="${formatFilter===key}">${title}</button>`).join('')}</div>`+(visible.length?`<div class="cards">${visible.map(c=>card(c,r)).join('')}</div>`:(formatFilter==='all'?empty:'<article class="empty"><h2>Nicio campanie în această categorie</h2><button data-format="all">Toate campaniile</button></article>'))
 }
 document.addEventListener('change',e=>{
+ if(e.target.id==='avatarFile'){
+  const file=e.target.files&&e.target.files[0]
+  if(file)perform(async()=>{const path=await uploadAvatar(file);await rpc('profile',currentProfile({avatar:path}));msg('Poza de profil a fost actualizată.')})
+  return
+ }
  if(e.target.name!=='format')return
  const k=e.target.value
  $('#formBody').hidden=false
@@ -175,11 +218,31 @@ document.addEventListener('change',e=>{
 
 function create(){return `<form id="campaign">${options()}<div hidden id="formBody"><article><small>01 / CONȚINUT</small><label>Titlul campaniei<input name="title" minlength="3" maxlength="100" required></label><label><span id="briefLabel">Brief</span><textarea rows="5" name="brief" minlength="10" maxlength="3970" required></textarea></label></article><div id="ugcFields"></div><article><small id="fees">02 / BUGET ȘI TARIFE</small><div class="grid">${number('Buget (lei)','budget',1)}${number('Lei / 1.000 vizualizări','rate',0.01)}${number('Prag de vizualizări','minimum',0,1)}${number('Plafon per clip (lei)','cap',0.01)}</div><p>Bifează platformele acceptate. Lasă tariful opțional gol pentru a folosi tariful de bază.</p><div class="grid">${Object.entries(net).map(([v,n])=>`<div class="tile"><label><input type="checkbox" name="use${v}"> ${n}</label>${number('Lei / 1.000 · opțional',v,0.01,0.01,false)}</div>`).join('')}</div></article><button class="go">Trimite spre aprobare</button></div></form>`}
 const cmd=(act,id,s,label)=>`<button data-act="${act}" data-id="${id}" data-status="${s}">${label}</button>`
+const short={instagram:'IG',tiktok:'TT',facebook:'FB'}
+const hueOf=x=>{let h=0;for(const ch of String(x||''))h=(h*31+ch.charCodeAt(0))%360;return h}
+const initialsOf=x=>String(x||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()
+const daysLeft=d=>{if(!d)return'fără termen';const n=Math.ceil((Date.parse(d)-Date.now())/864e5);return n>0?n+(n===1?' zi':' zile'):'încheiată'}
+const avatarUrl=path=>api+'/storage/v1/object/public/avatars/'+path
+function card(c,r){
+ const open=available(c),kind=formatOf(c),h=hueOf(c.brand||c.title)
+ const rate=c.base_rate_bani_per_1000??(c.platforms||[])[0]?.rate_bani_per_1000??0
+ const used=Math.round(100*(c.used_bani||0)/(c.budget_bani||1))
+ return `<button class="camp${open?'':' closed'}" data-open="${c.id}">
+ <div class="cover" style="background:linear-gradient(145deg,hsl(${h} 62% 38%),hsl(${(h+48)%360} 58% 20%))"><b>${esc(initialsOf(c.brand))}</b>
+  <span class="pill${open?' on':''}">${labels[c.status]||'Ciornă'}</span><span class="kind">${formats[kind][0]}</span></div>
+ <div class="body"><h3>${esc(c.title)}</h3>
+  <div class="who"><span>${esc(c.brand)} · ${daysLeft(c.ends_at)}</span><span class="nets">${(c.platforms||[]).map(x=>`<i>${short[x.platform]||''}</i>`).join('')}</span></div>
+  <div class="rate"><b>${money(rate)}</b><small>la 1.000 de vizualizări</small></div>
+  <progress value="${c.used_bani||0}" max="${c.budget_bani||1}"></progress>
+  <div class="foot"><span>${money((c.budget_bani||0)-(c.used_bani||0))} rămași</span><span>${used}% folosit</span></div>
+  <span class="cta${open?' btn go':' off'}">${open?(r==='creator'?'Trimite un clip':'Deschide campania'):(labels[c.status]||'Ciornă')}</span>
+ </div></button>`
+}
 function campaign(c,r){
  const open=available(c),kind=formatOf(c),ugc=kind!=='clipping'
  const description=String(c.brief).replace(/^Format · (Clipping|UGC Performance|UGC Product|UGC Hybrid)\n/,'').trim()
  return `<article><div class="line"><small>${esc(c.brand)} · <span class="typeBadge">${formats[kind][0]}</span></small><span class="tag">${labels[c.status]||'Ciornă'}</span></div><h2>${esc(c.title)}</h2><p>${esc(description)}</p><div class="grid">${(c.platforms||[]).map(p=>`<div class="tile">${net[p.platform]}<strong>${money(p.rate_bani_per_1000??c.base_rate_bani_per_1000)}</strong>${kind==='hybrid'?'bonus ':''}la 1.000 de vizualizări<p>Prag · ${p.minimum_views}<br>Plafon · ${p.cap_bani?money(p.cap_bani):'Nespecificat'}</p></div>`).join('')}</div><p>${money(c.budget_bani-c.used_bani)} disponibili din ${money(c.budget_bani)}</p><progress value="${c.used_bani}" max="${c.budget_bani}"></progress>
- ${r==='creator'&&open?`<details><summary>Trimite un clip</summary><form id="clip-${c.id}">${ugc?'<label><input type="checkbox" required> Confirm că am filmat materialul original și am respectat condițiile și aprobările din brief.</label>':''}<label>Linkul complet al postării publice<input name="url" required type="url" placeholder="https://www.instagram.com/reel/…"></label><label><input type="checkbox" name="organic" required> Postarea este publică și îmi aparține. Nu am cumpărat vizualizări și nu am promovat clipul contra cost.</label><button class="go">Trimite spre verificare</button></form></details>`:''}
+ ${r==='creator'&&open?(verifiedSocial()?`<details open><summary>Trimite un clip</summary><form id="clip-${c.id}">${ugc?'<label><input type="checkbox" required> Confirm că am filmat materialul original și am respectat condițiile și aprobările din brief.</label>':''}<label>Linkul complet al postării publice<input name="url" required type="url" placeholder="https://www.instagram.com/reel/…"></label><label><input type="checkbox" name="organic" required> Postarea este publică și îmi aparține. Nu am cumpărat vizualizări și nu am promovat clipul contra cost.</label><button class="go">Trimite spre verificare</button></form></details>`:'<article class="warning"><h3>Conectează un cont social</h3><p>Ca să trimiți clipuri ai nevoie de cel puțin un cont social conectat prin ClipRush. Așa știm că postarea îți aparține. Durează un minut.</p><button data-nav="social">Mergi la Conturi sociale</button></article>'):''}
  ${r==='admin'?'<div class="actions">'+({pending:cmd('moderate',c.id,'active','Aprobă')+cmd('moderate',c.id,'rejected','Respinge'),active:cmd('moderate',c.id,'paused','Pauză')+cmd('moderate',c.id,'closed','Încheie'),paused:cmd('moderate',c.id,'active','Reia')}[c.status]||'')+'</div>':''}</article>`
 }
 let queue='open'
@@ -222,10 +285,12 @@ const pageNames={social:'Conturi sociale',safety:'Centru antifraudă',home:'Acas
 const available=c=>c.status==='active'&&c.used_bani<c.budget_bani&&(!c.starts_at||Date.parse(c.starts_at)<=Date.now())&&(!c.ends_at||Date.parse(c.ends_at)>Date.now())
 function render(){
  const {profile:p,campaigns,clips}=data
+ social=data.social||[]
  nav.innerHTML='<button data-nav="logout">Ieșire</button>'
  if(!p)return profile()
  const r=p.account_role, creator=r==='creator', owner=r==='brand'
  if(view==='social'&&!creator)view='home'
+ if(view==='campaign'&&!campaigns.some(x=>x.id===openId))view='campaigns'
  const active=campaigns.filter(available), count=clips.filter(pending).length
  const button=(k,title=pageNames[k],cl='')=>`<button class="${cl}" data-nav="${k}" ${k===view?'aria-current="page"':''}>${icon(k)}${title}</button>`
  const action=owner?button('create','Campanie nouă','go'):creator?button('campaigns','Trimite un clip','go'):button('safety','Centru antifraudă','go')
@@ -238,16 +303,17 @@ function render(){
  const intro=`<div class="grid">${guide.map(([t,d],i)=>`<article><small>0${i+1}</small><h3>${t}</h3><p>${d}</p></article>`).join('')}</div>`
  const recent=clips.map(x=>`<article><div class="line"><h2>${esc(x.title)}</h2><span class="tag">${labels[x.status]}</span></div><p>${net[x.platform]} · ${x.views==null?'Fără statistici încă':esc(x.views)+' vizualizări'}</p><div class="actions"><a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">Vezi clipul ↗</a>${r==='admin'?button('safety','Verificări'):''}</div></article>`).join('')
  const pages={social:()=>`<p>Autorizează accesul la profilul tău. ClipRush nu va publica în numele tău.</p><div id="connections" class="grid">Se verifică profilurile…</div>`,safety:()=>r==='admin'?safety(clips):'',
- home:()=>stats+(r==='admin'?campaigns.filter(c=>c.status==='pending').map(c=>campaign(c,r)).join(''):'')+'<h2>Campanii active</h2>'+(active.length?active.slice(0,2).map(c=>campaign(c,r)).join('')+button('campaigns','Toate campaniile'):empty+intro),
+ home:()=>stats+(r==='admin'?campaigns.filter(c=>c.status==='pending').map(c=>campaign(c,r)).join(''):'')+'<h2>Campanii active</h2>'+(active.length?'<div class="cards">'+active.slice(0,4).map(c=>card(c,r)).join('')+'</div>'+button('campaigns','Toate campaniile'):empty+intro),
  campaigns:()=>(creator&&active.length?'<p>Alege campania și apasă „Trimite un clip” pentru a adăuga linkul postării.</p>':'')+(catalog(campaigns,r,empty)),
  clips:()=>recent||blank('clips','Niciun clip trimis',creator?'Poți înscrie o postare din pagina unei campanii active.':'Clipurile trimise de creatori vor apărea aici.',button('campaigns','Vezi campaniile')),
  stats:()=>stats+'<h2>Rezultate pe platforme</h2><div class="grid">'+Object.entries(net).map(([k,t])=>{const arr=clips.filter(x=>x.platform===k),measured=arr.filter(x=>x.views!=null);return `<article><h3>${t}</h3>Clipuri · ${arr.length}<p>Vizualizări · ${measured.length?measured.reduce((n,x)=>n+Number(x.views),0).toLocaleString('ro-RO'):'—'}</p></article>`}).join('')+'</div><p>Se însumează doar vizualizările raportate.</p>',
  activity:()=>[...clips,...campaigns].sort((a,b)=>Date.parse(b.submitted_at||b.created_at)-Date.parse(a.submitted_at||a.created_at)).map(x=>`<article class="line"><span>${x.platform?net[x.platform]:'Campanie'} · ${esc(x.title)}</span><span class="tag">${labels[x.status]||'Ciornă'}</span>${button(x.platform?'clips':'campaigns','Deschide')}</article>`).join('')||blank('activity','Nicio activitate deocamdată','Aici poți verifica starea campaniilor și a clipurilor.',button('campaigns')),
- profile:()=>`<article><small>TIPUL CONTULUI · ${labels[r]}</small><h2>${esc(p.display_name)}</h2><p>Cont creat la ${new Date(p.created_at).toLocaleDateString('ro-RO')}</p>${button('logout')}</article>`,
+ profile:()=>profilePage(p,r,clips),
+ campaign:()=>{const c=campaigns.find(x=>x.id===openId);return c?button('campaigns','← Toate campaniile')+campaign(c,r):empty},
  wallet:()=>blank('wallet','Sold indisponibil','Plățile și retragerile nu sunt încă activate. Sumele din calculatorul demo sunt estimări.',button('clips','Verifică postările')),
  guide:()=>intro+button('campaigns','Vezi campaniile'),create:()=>owner?create():''
  }
- main.innerHTML=`<div class="line"><div><small>STUDIO · ${labels[r]}</small><h1>${view==='home'?'Salut, '+esc(p.display_name)+'!':view==='clips'&&creator?'Clipurile mele':pageNames[view]}</h1></div>${view==='create'?'':owner&&active.length?action:button('refresh','Actualizează')}</div>${pages[view]()}`
+ main.innerHTML=`<div class="line"><div><small>STUDIO · ${labels[r]}</small><h1>${view==='home'?'Salut, '+esc(p.display_name)+'!':view==='campaign'?esc((campaigns.find(x=>x.id===openId)||{}).title||'Campanie'):view==='clips'&&creator?'Clipurile mele':pageNames[view]}</h1></div>${view==='create'?'':owner&&active.length?action:button('refresh','Actualizează')}</div>${pages[view]()}`
  if(view==='social')loadSocial()
 }
 async function perform(fn){
@@ -258,6 +324,7 @@ async function perform(fn){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
  if(b.dataset.refresh)return refreshSocial(b.dataset.refresh)
+ if(b.dataset.open){openId=b.dataset.open;view='campaign';window.scrollTo(0,0);return render()}
  if(b.dataset.connect||b.dataset.unlink)return changeSocial(b.dataset.connect||b.dataset.unlink,!!b.dataset.unlink)
  if(b.dataset.queue){queue=b.dataset.queue;render();return}
  if(b.dataset.format){formatFilter=b.dataset.format;render();return}
@@ -297,6 +364,7 @@ document.addEventListener('submit',e=>{
  }else render()
  return}
  if(f.id==='join')return rpc('join',d)
+ if(f.id==='profileForm'){await rpc('profile',{name:d.name,bio:d.bio||'',city:d.city||'',website:d.website||''});msg('Profil salvat.');return}
  if(/^(sample|review)-/.test(f.id)){
  const action=f.id.split('-')[0],id=f.id.slice(action.length+1),x=data.clips.find(c=>c.id===id)
  if(!x||!Array.isArray(x.checks))throw Error('Actualizează înainte de verificare.')
