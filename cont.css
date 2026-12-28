@@ -1,3 +1,51 @@
 *{box-sizing:border-box}body.desk{margin:0;min-height:100vh;background:radial-gradient(ellipse at 70% 0%,#321a55,transparent 58%),#0e0919;font:600 16px/1.5 Nunito,sans-serif;color:#fff}
 header,nav,.line,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.line{justify-content:space-between}header{border-bottom:1px solid #fff1;padding:20px 6%;background:#0b07185c}a{color:#dbc1ff;text-decoration:none}.logo{display:flex;align-items:center;color:white}.logo i{background:linear-gradient(130deg,#fff,#a975ff);clip-path:polygon(0 0,28% 0,58% 50%,28% 100%,0 100%,30% 50%,0 0,42% 0,70% 0,100% 50%,70% 100%,42% 100%,72% 50%,42% 0)}
 main{margin:5vh auto;width:min(1080px,91%)}article,.card{border-radius:24px;padding:clamp(20px,3vw,34px);background:linear-gradient(135deg,#ffffff10,#ffffff06);border:1px solid #ffffff20;box-shadow:0 12px 45px #05021224;overflow-wrap:anywhere}article{margin:18px 0}.card{width:min(100%,480px);margin:7vh auto;background:#1c142ddd}h1{font-size:clamp(35px,5vw,54px);margin:12px 0}h2{font-size:30px;margin:6px 0}p,small,label{color:#cec3dd}p{white-space:pre-wrap}small{font-size:13px;font-weight:800;letter-spacing:.06em}button,.btn{cursor:pointer;background:#ffffff0b;border:1px solid #fff2;border-radius:13px;padding:11px 17px;color:white;font:800 15px Nunito;transition:.18s}button:hover,.btn:hover{background:#ffffff20;transform:translateY(-1px)}button:disabled{opacity:.55}.go,button.go:hover{background:linear-gradient(115deg,#ddc4ff,#b38aff);color:#1b0e31}label{display:block;margin:14px 0}input,select,textarea{display:block;width:100%;margin-top:5px;border:1px solid #fff3;border-radius:12px;padding:12px;color:white;background:#100b1b;font-size:16px}input[type=checkbox]{display:inline;width:auto;accent-color:#c299ff}form button{margin:8px 0}.card button{width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:16px}.tile{background:#120c2388;padding:18px;border-radius:16px}.tile strong{display:block;font-size:25px;margin-top:8px}progress{width:100%;accent-color:#bc91ff;height:10px;margin-bottom:12px}output{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);padding:16px 24px;border-radius:14px;background:#ffe2ee;color:#371831;width:min(92%,460px)}.tag{color:#dbbdff;background:#b489ff18;padding:6px 12px;border-radius:20px}summary{cursor:pointer;margin:14px 0}nav button{padding:9px 13px}a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #cfaaff} @media(max-width:600px){header{padding:14px 4%}nav{gap:6px}nav button{font-size:13px}.card{margin:16px auto}main{margin:24px auto}}
+
+.auth{text-align:center;width:min(100%,520px);padding:clamp(20px,4vw,40px);background:linear-gradient(145deg,#261939,#171125);box-shadow:0 24px 80px #08031055}
+.auth h1{font-size:clamp(30px,5vw,39px);margin:10px 0}
+.auth p{margin:0 0 25px}.auth small,main small{color:#c6a9ff}
+.auth label{text-align:left;font-size:15px}.auth input{min-height:48px}
+button.pick{display:flex;text-align:left;align-items:center;gap:16px;margin:12px 0;padding:19px;color:#d4cbdf;font-size:14px;font-weight:600;line-height:1.45;border-radius:17px}
+.pick:hover,.pick:focus-visible{background:#a679ff21;border-color:#bc92ff}
+.pick b{display:block;color:white;font:800 23px/1.3 'Baloo 2'}
+.pick>svg{margin-left:auto}.pick i,.empty i{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:14px;background:#b797ff20;color:#d5b9ff}
+.pick+.pick i{background:#ffc74e1c;color:#ffce5c}
+svg{flex:none}.switch{background:none;border:none;color:#dac4ff;margin:8px 0 0}
+.auth>a{display:block;font-size:14px;margin-top:12px}.auth .go{min-height:48px}
+.go,button.go:hover{background:linear-gradient(#ffda65,#ffb31e);color:#281426}
+.side{display:flex;flex-direction:column;gap:4px;width:100%}
+.side small{padding:18px 12px 6px;font-size:11px;color:#aa9ebb;letter-spacing:.13em}
+.side button,.line button,.empty button,main>button,.toggle{display:flex;align-items:center;gap:12px;justify-content:center}
+.side button:not(.go){justify-content:start;padding:11px 13px;background:none;border-color:transparent;color:#d5cce6}
+.side button:not(.go):hover,.side button:not(.go)[aria-current]{background:#b88aff1c;color:white}
+.side button[aria-current] svg{color:#ffcb54}.side .go{padding:13px}
+.identity{margin-top:auto;border-top:1px solid #fff2;padding:16px 13px 4px;overflow-wrap:anywhere;font-size:13px;color:#bfa5e4}.identity b{display:block;color:white;font-size:16px}
+.toggle{display:none}
+body:has(.side) main{width:min(90%,1150px);margin:36px auto}
+main h1{font-size:clamp(30px,4vw,40px);margin:6px 0 14px}
+main h2{font-size:clamp(23px,3vw,28px)}
+.metrics{margin:20px 0 32px;grid-template-columns:repeat(4,1fr)}
+.metrics button{display:grid;grid-template-columns:auto 1fr;gap:14px 9px;align-items:center;text-align:left;color:#d5cbe6;padding:20px;background:#211831cf;border-radius:18px;min-width:0}
+.metrics svg{color:#c6a4ff}.metrics strong{grid-column:span 2;font:800 32px/1 'Baloo 2';color:#fff}
+.empty{text-align:center;background:radial-gradient(ellipse at 50% 0%,#613ea13b,transparent 82%),#191228}
+.empty i{margin:0 auto 15px}.empty button{margin:auto}.empty p{max-width:490px;margin:8px auto 20px}
+.grid article{margin:4px 0 18px}.grid h3{margin:10px 0;font-size:21px}.grid p{margin:6px 0}
+@media(min-width:951px){
+ body:has(.side){padding-left:248px}
+ header:has(.side){position:fixed;inset:0 auto 0 0;display:block;width:248px;overflow:auto;background:#100b1bf5;border-right:1px solid #fff1;padding:24px 16px}
+ header:has(.side) .logo{margin:0 10px 26px}.side{min-height:calc(100dvh - 110px)}
+}
+@media(max-width:950px){
+ header:has(.side){position:sticky;top:0;z-index:5;background:#120d20;padding:14px 4%}
+ .toggle{display:flex}.side{display:none}
+ nav.expanded .side{display:flex;position:absolute;inset:100% 0 auto;background:#161025;padding:15px 5%;max-height:calc(100dvh - 74px);overflow:auto;box-shadow:0 16px 40px #0008}
+}
+@media(max-width:1200px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){
+ body:has(.side) main{margin:24px auto}.metrics,.grid{gap:10px}.metrics button{padding:14px 10px;gap:10px 5px;font-size:13px}
+ .metrics svg{width:16px}.metrics strong{font-size:27px}.grid article{margin:0 0 8px}
+ button.pick{gap:10px;padding:13px;font-size:13px}.pick i{width:36px;height:40px}
+ .auth{padding:24px 16px}.auth h1{font-size:30px}
+ .line button{padding:9px;font-size:13px}.line{gap:5px}
+}
