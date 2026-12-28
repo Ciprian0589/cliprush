@@ -1,0 +1,124 @@
+'use strict'
+const {randomBytes,createCipheriv,createDecipheriv,hkdfSync}=require('node:crypto')
+const origin='https://cliprush-nine.vercel.app'
+const db='https://wtwuddmneuqmveuzrbmi.supabase.co'
+const providers=['instagram','tiktok']
+const env=process.env
+function config(p){
+ const ig=p==='instagram'
+ return {ig,id:ig?env.INSTAGRAM_APP_ID:env.TIKTOK_CLIENT_KEY,
+ secret:ig?env.INSTAGRAM_APP_SECRET:env.TIKTOK_CLIENT_SECRET,
+ redirect:origin+(ig?'/api/social?provider=instagram':'/api/social/tiktok')}
+}
+function check(ok,status=400){if(!ok)throw Object.assign(Error('Invalid request'),{status})}
+async function call(url,options={}){
+ const r=await fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(8000)})
+ check(r.ok,r.status===409?409:502)
+ return r.status===204?null:r.json()
+}
+function crypt(secret,scope,value,decode=false){
+ const key=hkdfSync('sha256',secret,'cliprush-social-v1',scope,32)
+ const buf=decode?Buffer.from(value,'base64url'):randomBytes(12)
+ const iv=buf.subarray(0,12)
+ if(decode){
+  const c=createDecipheriv('aes-256-gcm',key,iv)
+  c.setAuthTag(buf.subarray(12,28))
+  return JSON.parse(Buffer.concat([c.update(buf.subarray(28)),c.final()]).toString())
+ }
+ const c=createCipheriv('aes-256-gcm',key,iv)
+ const data=Buffer.concat([c.update(JSON.stringify(value)),c.final()])
+ return Buffer.concat([iv,c.getAuthTag(),data]).toString('base64url')
+}
+const rest=(path,method='GET',body)=>call(db+'/rest/v1/'+path,{method,headers:{
+ apikey:env.SUPABASE_SECRET_KEY,'Content-Type':'application/json',
+ Prefer:method==='POST'?'resolution=merge-duplicates,return=representation':'return=minimal'
+},body:body?JSON.stringify(body):undefined})
+async function creator(uid){
+ check(/^[a-f0-9-]{36}$/i.test(uid),403)
+ const rows=await rest('profiles?select=account_role&id=eq.'+uid)
+ check(rows[0]?.account_role==='creator',403)
+}
+async function exchange(c,code){
+ const common={client_secret:c.secret,grant_type:'authorization_code',code,redirect_uri:c.redirect}
+ if(c.ig){
+  const form=new FormData()
+  for(const [k,v] of Object.entries({...common,client_id:c.id}))form.append(k,v)
+  const short=await call('https://api.instagram.com/oauth/access_token',{method:'POST',body:form})
+  check(short.access_token,502)
+  const result=await call('https://graph.instagram.com/access_token?'+new URLSearchParams({
+   grant_type:'ig_exchange_token',client_secret:c.secret,access_token:short.access_token}))
+  check(result.access_token,502)
+  const me=await call('https://graph.instagram.com/me?fields=id,username',{headers:{Authorization:'Bearer '+result.access_token}})
+  return {id:me.id,name:me.username&&'@'+me.username,result}
+ }
+ const result=await call('https://open.tiktokapis.com/v2/oauth/token/',{method:'POST',
+  body:new URLSearchParams({...common,client_key:c.id})})
+ check(result.access_token&&result.open_id,502)
+ const info=await call('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name',{
+  headers:{Authorization:'Bearer '+result.access_token}})
+ const me=info.data?.user
+ check(me?.open_id===result.open_id,502)
+ return {id:me.open_id,name:me.display_name,result}
+}
+module.exports=async function social(req,res){
+ res.setHeader('Cache-Control','private, no-store')
+ res.setHeader('Referrer-Policy','no-referrer')
+ const callback=req.method==='GET'
+ const finish=status=>{res.writeHead(303,{Location:'/cont.html#social-'+status});res.end()}
+ const cookie=(p,v,ttl)=>res.setHeader('Set-Cookie','__Host-cr-'+p+'='+v+'; Max-Age='+ttl+'; Path=/; Secure; HttpOnly; SameSite=Lax')
+ try{
+  check(req.headers.host===new URL(origin).host,403)
+  check(callback||req.method==='POST',405)
+  const p=callback?(req.url.split('?')[0]==='/api/social/tiktok'?'tiktok':req.query.provider):req.body?.provider
+  const valid=providers.includes(p)
+  const c=config(p)
+  if(callback){
+   check(valid&&c.id&&c.secret&&env.SUPABASE_SECRET_KEY)
+   const raw=(req.headers.cookie||'').split(/; */).find(x=>x.startsWith('__Host-cr-'+p+'='))?.split('=')[1]
+   check(raw)
+   const s=crypt(c.secret,'state:'+p,raw,true)
+   check(s.exp>Date.now()&&s.nonce===req.query.state)
+   cookie(p,'',0)
+   if(req.query.error)return finish('cancel')
+   check(typeof req.query.code==='string'&&req.query.code.length>0)
+   await creator(s.uid)
+   const {id,name,result}=await exchange(c,req.query.code)
+   check(typeof id==='string'&&id&&typeof name==='string'&&name&&Number(result.expires_in)>0,502)
+   const credentials=crypt(c.secret,'tokens:'+p+':'+s.uid+':'+id,{access:result.access_token,refresh:result.refresh_token,scope:result.scope})
+   await rest('social_connections?on_conflict=creator_id,provider&select=provider','POST',{
+    creator_id:s.uid,provider:p,external_id:id,display_name:name,credentials,
+    expires_at:new Date(Date.now()+result.expires_in*1000).toISOString(),connected_at:new Date().toISOString()})
+   return finish('ok')
+  }
+  check(req.headers.origin===origin&&req.headers['content-type']?.startsWith('application/json'),403)
+  check(/^Bearer [\w.-]+$/.test(req.headers.authorization||''),401)
+  check(env.SUPABASE_SECRET_KEY,503)
+  const auth=await fetch(db+'/auth/v1/user',{headers:{apikey:env.SUPABASE_SECRET_KEY,Authorization:req.headers.authorization},signal:AbortSignal.timeout(8000),redirect:'error'})
+  check(auth.ok,auth.status===401||auth.status===403?401:502)
+  const {id:uid}=await auth.json()
+  await creator(uid)
+  const path='social_connections?creator_id=eq.'+uid
+  const {action}=req.body
+  if(action==='list'){
+   const accounts=await rest(path+'&select=provider,display_name,connected_at,expires_at')
+   return res.json({accounts,available:providers.filter(x=>config(x).id&&config(x).secret)})
+  }
+  check(valid)
+  if(action==='disconnect'){
+   cookie(p,'',0)
+   await rest(path+'&provider=eq.'+p,'DELETE')
+   return res.json({ok:true})
+  }
+  check(action==='start')
+  check(c.id&&c.secret,503)
+  const nonce=randomBytes(32).toString('base64url')
+  cookie(p,crypt(c.secret,'state:'+p,{uid,nonce,exp:Date.now()+600000}),600)
+  const params=new URLSearchParams({response_type:'code',redirect_uri:c.redirect,state:nonce,...(c.ig?
+   {client_id:c.id,scope:'instagram_business_basic',enable_fb_login:'0',force_authentication:'1'}:
+   {client_key:c.id,scope:'user.info.basic'})})
+  return res.json({url:(c.ig?'https://www.instagram.com/oauth/authorize?':'https://www.tiktok.com/v2/auth/authorize/?')+params})
+ }catch(e){
+  if(callback)return finish(e.status===409?'duplicate':'error')
+  res.status(e.status||502).json({error:'social_unavailable'})
+ }
+}
