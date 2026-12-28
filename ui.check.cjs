@@ -31,6 +31,15 @@ assert.ok(html.includes('12 zile'),'lipsesc zilele ramase')
 assert.ok(html.includes('>IG<'),'lipseste platforma pe card')
 assert.ok(!html.includes('Brief destul de lung'),'brieful nu trebuie sa apara pe card')
 assert.ok(!html.includes('<script>'),'escapare: numele brandului se scurge ca HTML')
+// coperta reala inlocuieste degradeul, si apare ca banner in fereastra
+const withCover={...base,campaigns:[{...base.campaigns[0],cover_path:'u9/cover-1.jpg'}]}
+let cov=show(withCover)
+assert.ok(cov.includes('/storage/v1/object/public/covers/u9/cover-1.jpg'),'coperta nu ajunge pe card')
+assert.ok(!cov.includes('linear-gradient'),'degradeul nu trebuie folosit cand exista coperta')
+assert.ok(!/>N<|>NG</.test(cov),'initialele nu se mai afiseaza peste coperta')
+assert.ok(show(base).includes('linear-gradient'),'fara coperta trebuie sa ramana degradeul')
+assert.ok(openSheet(withCover).includes('class="banner"'),'lipseste bannerul din fereastra')
+console.log('Coperta de campanie OK')
 console.log('Catalog OK')
 
 // 2. detaliul arata brieful; fara cont verificat nu se poate trimite

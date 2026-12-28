@@ -33,16 +33,18 @@ function figures(a){
   +cell('Comentarii / postare',dec(a.avg_comments,1))
   +cell('Postări',nr(a.media_count))+'</div>'+(note?'<p><small>'+note+'</small></p>':'')
 }
-async function uploadAvatar(file){
+async function uploadImage(bucket,prefix,file,maxBytes){
  if(!/^image\/(jpeg|png|webp)$/.test(file.type))throw Error('Folosește o imagine JPG, PNG sau WebP.')
- if(file.size>2*1024*1024)throw Error('Imaginea trebuie să aibă sub 2 MB.')
+ if(file.size>maxBytes)throw Error('Imaginea trebuie să aibă sub '+Math.round(maxBytes/1048576)+' MB.')
  const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg'
- const path=data.profile.id+'/avatar-'+Date.now()+'.'+ext
- const res=await fetch(api+'/storage/v1/object/avatars/'+path,{method:'POST',
+ const path=data.profile.id+'/'+prefix+'-'+Date.now()+'.'+ext
+ const res=await fetch(api+'/storage/v1/object/'+bucket+'/'+path,{method:'POST',
   headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':file.type,'x-upsert':'true'},body:file})
  if(!res.ok)throw Error(res.status===401?'Sesiunea a expirat. Intră din nou în cont.':'Nu am putut încărca imaginea.')
  return path
 }
+const uploadAvatar=file=>uploadImage('avatars','avatar',file,2*1048576)
+const uploadCover=file=>uploadImage('covers','cover',file,4*1048576)
 const currentProfile=extra=>({name:data.profile.display_name,bio:data.profile.bio||'',
  city:data.profile.city||'',website:data.profile.website||'',...extra})
 function socialSummary(v){
@@ -224,19 +226,20 @@ document.addEventListener('change',e=>{
  $('#fees').textContent=k==='hybrid'?'02 / BUGET TOTAL ȘI BONUSURI':'02 / BUGET ȘI TARIFE'
 })
 
-function create(){return `<form id="campaign">${options()}<div hidden id="formBody"><article><small>01 / CONȚINUT</small><label>Titlul campaniei<input name="title" minlength="3" maxlength="100" required></label><label><span id="briefLabel">Brief</span><textarea rows="5" name="brief" minlength="10" maxlength="3970" required></textarea></label></article><div id="ugcFields"></div><article><small id="fees">02 / BUGET ȘI TARIFE</small><div class="grid">${number('Buget (lei)','budget',1)}${number('Lei / 1.000 vizualizări','rate',0.01)}${number('Prag de vizualizări','minimum',0,1)}${number('Plafon per clip (lei)','cap',0.01)}</div><p>Bifează platformele acceptate. Lasă tariful opțional gol pentru a folosi tariful de bază.</p><div class="grid">${Object.entries(net).map(([v,n])=>`<div class="tile"><label><input type="checkbox" name="use${v}"> ${n}</label>${number('Lei / 1.000 · opțional',v,0.01,0.01,false)}</div>`).join('')}</div></article><button class="go">Trimite spre aprobare</button></div></form>`}
+function create(){return `<form id="campaign">${options()}<div hidden id="formBody"><article><small>01 / CONȚINUT</small><label>Titlul campaniei<input name="title" minlength="3" maxlength="100" required></label><label><span id="briefLabel">Brief</span><textarea rows="5" name="brief" minlength="10" maxlength="3970" required></textarea></label><label>Imagine de copertă, opțional<input type="file" id="coverFile" accept="image/jpeg,image/png,image/webp"></label><small>Apare pe cardul campaniei. Recomandat 1200×750, sub 4 MB.</small></article><div id="ugcFields"></div><article><small id="fees">02 / BUGET ȘI TARIFE</small><div class="grid">${number('Buget (lei)','budget',1)}${number('Lei / 1.000 vizualizări','rate',0.01)}${number('Prag de vizualizări','minimum',0,1)}${number('Plafon per clip (lei)','cap',0.01)}</div><p>Bifează platformele acceptate. Lasă tariful opțional gol pentru a folosi tariful de bază.</p><div class="grid">${Object.entries(net).map(([v,n])=>`<div class="tile"><label><input type="checkbox" name="use${v}"> ${n}</label>${number('Lei / 1.000 · opțional',v,0.01,0.01,false)}</div>`).join('')}</div></article><button class="go">Trimite spre aprobare</button></div></form>`}
 const cmd=(act,id,s,label)=>`<button data-act="${act}" data-id="${id}" data-status="${s}">${label}</button>`
 const short={instagram:'IG',tiktok:'TT',facebook:'FB'}
 const hueOf=x=>{let h=0;for(const ch of String(x||''))h=(h*31+ch.charCodeAt(0))%360;return h}
 const initialsOf=x=>String(x||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()
 const daysLeft=d=>{if(!d)return'fără termen';const n=Math.ceil((Date.parse(d)-Date.now())/864e5);return n>0?n+(n===1?' zi':' zile'):'încheiată'}
 const avatarUrl=path=>api+'/storage/v1/object/public/avatars/'+path
+const coverUrl=path=>api+'/storage/v1/object/public/covers/'+path
 function card(c,r){
  const open=available(c),kind=formatOf(c),h=hueOf(c.brand||c.title)
  const rate=c.base_rate_bani_per_1000??(c.platforms||[])[0]?.rate_bani_per_1000??0
  const used=Math.round(100*(c.used_bani||0)/(c.budget_bani||1))
  return `<button class="camp${open?'':' closed'}" data-open="${c.id}">
- <div class="cover" style="background:linear-gradient(145deg,hsl(${h} 62% 38%),hsl(${(h+48)%360} 58% 20%))"><b>${esc(initialsOf(c.brand))}</b>
+ <div class="cover" style="${c.cover_path?`background:#120c23 center/cover no-repeat url('${esc(coverUrl(c.cover_path))}')`:`background:linear-gradient(145deg,hsl(${h} 62% 38%),hsl(${(h+48)%360} 58% 20%))`}">${c.cover_path?'':`<b>${esc(initialsOf(c.brand))}</b>`}
   <span class="pill${open?' on':''}">${labels[c.status]||'Ciornă'}</span><span class="kind">${formats[kind][0]}</span></div>
  <div class="body"><h3>${esc(c.title)}</h3>
   <div class="who"><span>${esc(c.brand)} · ${daysLeft(c.ends_at)}</span><span class="nets">${(c.platforms||[]).map(x=>`<i>${short[x.platform]||''}</i>`).join('')}</span></div>
@@ -249,7 +252,7 @@ function card(c,r){
 function campaign(c,r){
  const open=available(c),kind=formatOf(c),ugc=kind!=='clipping'
  const description=String(c.brief).replace(/^Format · (Clipping|UGC Performance|UGC Product|UGC Hybrid)\n/,'').trim()
- return `<article><div class="line"><small>${esc(c.brand)} · <span class="typeBadge">${formats[kind][0]}</span></small><span class="tag">${labels[c.status]||'Ciornă'}</span></div><h2>${esc(c.title)}</h2><p>${esc(description)}</p><div class="grid">${(c.platforms||[]).map(p=>`<div class="tile">${net[p.platform]}<strong>${money(p.rate_bani_per_1000??c.base_rate_bani_per_1000)}</strong>${kind==='hybrid'?'bonus ':''}la 1.000 de vizualizări<p>Prag · ${p.minimum_views}<br>Plafon · ${p.cap_bani?money(p.cap_bani):'Nespecificat'}</p></div>`).join('')}</div><p>${money(c.budget_bani-c.used_bani)} disponibili din ${money(c.budget_bani)}</p><progress value="${c.used_bani}" max="${c.budget_bani}"></progress>
+ return `<article>${c.cover_path?`<div class="banner" style="background:#120c23 center/cover no-repeat url('${esc(coverUrl(c.cover_path))}')"></div>`:''}<div class="line"><small>${esc(c.brand)} · <span class="typeBadge">${formats[kind][0]}</span></small><span class="tag">${labels[c.status]||'Ciornă'}</span></div><h2>${esc(c.title)}</h2><p>${esc(description)}</p><div class="grid">${(c.platforms||[]).map(p=>`<div class="tile">${net[p.platform]}<strong>${money(p.rate_bani_per_1000??c.base_rate_bani_per_1000)}</strong>${kind==='hybrid'?'bonus ':''}la 1.000 de vizualizări<p>Prag · ${p.minimum_views}<br>Plafon · ${p.cap_bani?money(p.cap_bani):'Nespecificat'}</p></div>`).join('')}</div><p>${money(c.budget_bani-c.used_bani)} disponibili din ${money(c.budget_bani)}</p><progress value="${c.used_bani}" max="${c.budget_bani}"></progress>
  ${r==='creator'&&open?(verifiedSocial()?`<details open><summary>Trimite un clip</summary><form id="clip-${c.id}">${ugc?'<label><input type="checkbox" required> Confirm că am filmat materialul original și am respectat condițiile și aprobările din brief.</label>':''}<label>Linkul complet al postării publice<input name="url" required type="url" placeholder="https://www.instagram.com/reel/…"></label><label><input type="checkbox" name="organic" required> Postarea este publică și îmi aparține. Nu am cumpărat vizualizări și nu am promovat clipul contra cost.</label><button class="go">Trimite spre verificare</button></form></details>`:'<article class="warning"><h3>Conectează un cont social</h3><p>Ca să trimiți clipuri ai nevoie de cel puțin un cont social conectat prin ClipRush. Așa știm că postarea îți aparține. Durează un minut.</p><button data-nav="social">Mergi la Conturi sociale</button></article>'):''}
  ${r==='admin'?'<div class="actions">'+({pending:cmd('moderate',c.id,'active','Aprobă')+cmd('moderate',c.id,'rejected','Respinge'),active:cmd('moderate',c.id,'paused','Pauză')+cmd('moderate',c.id,'closed','Încheie'),paused:cmd('moderate',c.id,'active','Reia')}[c.status]||'')+'</div>':''}</article>`
 }
@@ -385,7 +388,9 @@ document.addEventListener('submit',e=>{
  const platforms={}
  for(const v in net)if(d['use'+v])platforms[v]=d[v]?cents(d[v]):''
  if(!Object.keys(platforms).length)throw Error('Bifează cel puțin o platformă.')
- await rpc('campaign',{title:d.title,brief:makeBrief(d),rate:cents(d.rate),budget:cents(d.budget),minimum:Number(d.minimum),cap:cents(d.cap),platforms})
+ const picked=f.querySelector('#coverFile'),chosen=picked&&picked.files&&picked.files[0]
+ const cover=chosen?await uploadCover(chosen):''
+ await rpc('campaign',{title:d.title,brief:makeBrief(d),rate:cents(d.rate),budget:cents(d.budget),minimum:Number(d.minimum),cap:cents(d.cap),cover,platforms})
  formatFilter='all';view='campaigns';render();msg('Campania a fost trimisă spre aprobare.')}
  })
 })

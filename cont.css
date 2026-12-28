@@ -181,3 +181,7 @@ nav button{padding:8px 12px}
 .avaWrap:focus-within{outline:2px solid #cfaaff;outline-offset:2px}
 @media(max-width:600px){.avaWrap{width:72px;height:72px}}
 .prof>button,.prof details button{display:inline-flex;align-items:center;gap:8px}
+
+.banner{aspect-ratio:16/6;border-radius:13px;margin:0 0 14px;background-color:#120c23}
+#sheetBody>article{padding-top:0}
+#sheetBody>article>.banner{margin:0 -18px 14px;width:calc(100% + 36px);border-radius:0;aspect-ratio:16/5}
