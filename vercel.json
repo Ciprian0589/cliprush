@@ -19,5 +19,11 @@
       ]
     }
   ],
-  "buildCommand": "node build.cjs && node check.cjs && node test.cjs"
+  "buildCommand": "node build.cjs && node check.cjs && node test.cjs",
+  "rewrites": [
+    {
+      "source": "/api/social/tiktok",
+      "destination": "/api/social?provider=tiktok"
+    }
+  ]
 }

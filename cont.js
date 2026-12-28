@@ -7,6 +7,41 @@ const net={instagram:'Instagram',tiktok:'TikTok',facebook:'Facebook'}
 const labels={creator:'Creator',admin:'Administrator',brand:'Brand',active:'Activă',paused:'În pauză',closed:'Încheiată',pending:'În verificare',approved:'Aprobat',rejected:'Respins',review:'În analiză',archived:'Arhivat'}
 let data,view='home',busy=false,timer,token=sessionStorage.crSession,brand=location.hash==='#brand'
 if(location.hash.includes('access_token=')||location.hash.includes('error='))history.replaceState(null,'','cont.html')
+const backFromSocial=location.hash.match(/^#social-(ok|cancel|duplicate|error)$/)?.[1]
+if(backFromSocial){
+ history.replaceState(null,'','cont.html')
+ if(token)view='social'
+}
+let socialSeq=0
+async function socialRequest(action,provider){
+ const response=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,provider})})
+ if(response.status===401){clear();throw Error('Intră din nou în cont.')}
+ if(!response.ok)throw Error(response.status===503?'Conectarea se configurează. Revino în curând.':'Nu am putut accesa conturile. Încearcă din nou.')
+ return response.json()
+}
+async function loadSocial(){
+ const seq=++socialSeq,box=$('#connections')
+ if(!box)return
+ try{
+  const {accounts,available}=await socialRequest('list')
+  if(seq!==socialSeq||view!=='social')return
+  box.innerHTML=['instagram','tiktok'].map(p=>{
+   const a=accounts.find(x=>x.provider===p), expired=a&&Date.parse(a.expires_at)<=Date.now()
+   const title=a?esc(a.display_name):p==='instagram'?'Cont profesional de tip Creator sau Business':'Profilul tău TikTok'
+   const status=a?(expired?'Acces expirat':'Conectat'):available.includes(p)?'Neconectat':'În configurare'
+   return `<article><small>${status.toUpperCase()}</small><h2>${net[p]}</h2><p>${title}</p>${a?'<p>Conectat pe '+new Date(a.connected_at).toLocaleDateString('ro-RO')+'</p>':''}<div class="actions">${available.includes(p)?'<button class="go" data-connect="'+p+'">'+(a?'Reconectează':'Conectează')+' '+net[p]+'</button>':''}${a?'<button data-unlink="'+p+'">Deconectează</button>':''}</div></article>`
+  }).join('')
+ }catch(e){if(seq===socialSeq)box.textContent=e.message}
+}
+function changeSocial(p,remove){
+ if(remove&&!confirm('Ștergi conexiunea '+net[p]+' din ClipRush? Poți retrage și permisiunea din setările '+net[p]+'.'))return
+ perform(async()=>{
+  const x=await socialRequest(remove?'disconnect':'start',p)
+  if(remove){await loadSocial();msg('Cont deconectat din ClipRush.')}
+  else location.assign(x.url)
+ })
+}
+
 function msg(s){notice.hidden=false;notice.textContent=s;clearTimeout(timer);timer=setTimeout(()=>notice.hidden=true,7000)}
 function clear(){delete sessionStorage.crSession;token=null;data=null;nav.innerHTML='';view='home';nav.classList.remove('expanded');login()}
 async function request(path,obj,auth=false){
@@ -20,7 +55,7 @@ async function request(path,obj,auth=false){
 async function rpc(action_name='read',payload={}){
  data=await request('/rest/v1/rpc/cliprush',{action_name,payload},true);render()
 }
-const paths={safety:'M12 2l9 4v6q0 6-9 10Q3 18 3 12V6zM8 12l3 3 5-6',
+const paths={social:'M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',safety:'M12 2l9 4v6q0 6-9 10Q3 18 3 12V6zM8 12l3 3 5-6',
  creator:'M3 5h18v14H3z M10 9l5 3-5 3z',brand:'M3 21V4h12v17M15 10h6v11H2M7 8h4M7 12h4M7 16h4',
  home:'M3 10l9-7 9 7v11h-7v-7h-4v7H3z',campaigns:'M3 10v5h5l12 5V4L8 10zM8 10v5l2 6H6l-2-6',
  clips:'M3 8h18v12H3zM3 8l17-5M10 12l4 2-4 2z',stats:'M3 3v18h18M8 16v-4m5 4V6m5 10V9',
@@ -167,17 +202,18 @@ function safety(clips){
  <details><summary>Ce declanșează o alertă?</summary><p>Scăderea vizualizărilor, mai multe aprecieri decât vizualizări, sub 0,1% aprecieri la cel puțin 50.000 vizualizări sau creșteri de cel puțin 10.000 cu sub 0,1% aprecieri noi ori peste 10.000 vizualizări pe minut. Statisticile introduse greșit pot genera alerte. Compară cu postarea originală.</p></details>`
 }
 
-const pageNames={safety:'Centru antifraudă',home:'Acasă',campaigns:'Campanii',clips:'Clipuri',stats:'Statistici',activity:'Activitate',wallet:'Portofel',profile:'Profil',guide:'Ghid',create:'Campanie nouă',logout:'Ieșire'}
+const pageNames={social:'Conturi sociale',safety:'Centru antifraudă',home:'Acasă',campaigns:'Campanii',clips:'Clipuri',stats:'Statistici',activity:'Activitate',wallet:'Portofel',profile:'Profil',guide:'Ghid',create:'Campanie nouă',logout:'Ieșire'}
 const available=c=>c.status==='active'&&c.used_bani<c.budget_bani&&(!c.starts_at||Date.parse(c.starts_at)<=Date.now())&&(!c.ends_at||Date.parse(c.ends_at)>Date.now())
 function render(){
  const {profile:p,campaigns,clips}=data
  nav.innerHTML='<button data-nav="logout">Ieșire</button>'
  if(!p)return profile()
  const r=p.account_role, creator=r==='creator', owner=r==='brand'
+ if(view==='social'&&!creator)view='home'
  const active=campaigns.filter(available), count=clips.filter(pending).length
  const button=(k,title=pageNames[k],cl='')=>`<button class="${cl}" data-nav="${k}" ${k===view?'aria-current="page"':''}>${icon(k)}${title}</button>`
  const action=owner?button('create','Campanie nouă','go'):creator?button('campaigns','Trimite un clip','go'):button('safety','Centru antifraudă','go')
- nav.innerHTML=`<button class="toggle" data-nav="menu" aria-expanded="false">${icon('menu')} Meniu</button><div class="side">${action}<small>STUDIO</small>${button('home')}${button('campaigns')}${button('clips',creator?'Clipurile mele':'Clipuri')}${button('stats')}${button('activity')}${creator?button('wallet'):''}<small>CONT</small>${button('profile')}${button('guide')}<div class="identity"><b>${esc(p.display_name)}</b>${labels[r]}</div>${button('logout')}</div>`
+ nav.innerHTML=`<button class="toggle" data-nav="menu" aria-expanded="false">${icon('menu')} Meniu</button><div class="side">${action}<small>STUDIO</small>${button('home')}${button('campaigns')}${button('clips',creator?'Clipurile mele':'Clipuri')}${button('stats')}${button('activity')}${creator?button('wallet'):''}<small>CONT</small>${creator?button('social'):''}${button('profile')}${button('guide')}<div class="identity"><b>${esc(p.display_name)}</b>${labels[r]}</div>${button('logout')}</div>`
  const total=clips.reduce((n,x)=>n+Number(x.views||0),0)
  const stats=`<div class="grid metrics">${[['campaigns','Campanii active',active.length],['clips','Clipuri trimise',clips.length],['activity','În verificare',count],['stats','Vizualizări',clips.length&&clips.every(x=>x.views==null)?'—':total.toLocaleString('ro-RO')]].map(([k,t,n])=>`<button data-nav="${k}">${icon(k)}${t}<strong>${n}</strong></button>`).join('')}</div>`
  const blank=(k,title,text,cta)=>`<article class="empty"><i>${icon(k)}</i><h2>${title}</h2><p>${text}</p>${cta}</article>`
@@ -185,7 +221,7 @@ function render(){
  const guide=creator?[['Alege o campanie','Compară tariful pentru 1.000 de vizualizări, pragul minim și plafonul pe clip.'],['Filmează sau montează','Pentru UGC filmezi original. Pentru clipping montezi materialele primite. Verifică dacă ai nevoie de acord înainte să publici.'],['Trimite linkul','În Campanii, deschide „Trimite un clip” și introdu linkul public. Urmărește apoi starea în Clipurile mele.']]:owner?[['Pregătește campania','Alege Clipping sau UGC și descrie ce trebuie să conțină clipul.'],['Stabilește bugetul','Alege platformele, tarifele și pragul minim. Trimite campania spre aprobare.'],['Urmărește rezultatele','În Clipuri vezi postările, iar în Statistici găsești vizualizările disponibile.']]:[['Campanii','Verifică briefurile și aprobă sau respinge campaniile în așteptare.'],['Clipuri','Deschide postarea și verifică respectarea briefurilor înainte de aprobare.']]
  const intro=`<div class="grid">${guide.map(([t,d],i)=>`<article><small>0${i+1}</small><h3>${t}</h3><p>${d}</p></article>`).join('')}</div>`
  const recent=clips.map(x=>`<article><div class="line"><h2>${esc(x.title)}</h2><span class="tag">${labels[x.status]}</span></div><p>${net[x.platform]} · ${x.views==null?'Fără statistici încă':esc(x.views)+' vizualizări'}</p><div class="actions"><a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(x.url)}">Vezi clipul ↗</a>${r==='admin'?button('safety','Verificări'):''}</div></article>`).join('')
- const pages={safety:()=>r==='admin'?safety(clips):'',
+ const pages={social:()=>`<p>Autorizează accesul la profilul tău. ClipRush nu va publica în numele tău.</p><div id="connections" class="grid">Se verifică profilurile…</div>`,safety:()=>r==='admin'?safety(clips):'',
  home:()=>stats+(r==='admin'?campaigns.filter(c=>c.status==='pending').map(c=>campaign(c,r)).join(''):'')+'<h2>Campanii active</h2>'+(active.length?active.slice(0,2).map(c=>campaign(c,r)).join('')+button('campaigns','Toate campaniile'):empty+intro),
  campaigns:()=>(creator&&active.length?'<p>Alege campania și apasă „Trimite un clip” pentru a adăuga linkul postării.</p>':'')+(catalog(campaigns,r,empty)),
  clips:()=>recent||blank('clips','Niciun clip trimis',creator?'Poți înscrie o postare din pagina unei campanii active.':'Clipurile trimise de creatori vor apărea aici.',button('campaigns','Vezi campaniile')),
@@ -196,6 +232,7 @@ function render(){
  guide:()=>intro+button('campaigns','Vezi campaniile'),create:()=>owner?create():''
  }
  main.innerHTML=`<div class="line"><div><small>STUDIO · ${labels[r]}</small><h1>${view==='home'?'Salut, '+esc(p.display_name)+'!':view==='clips'&&creator?'Clipurile mele':pageNames[view]}</h1></div>${view==='create'?'':owner&&active.length?action:button('refresh','Actualizează')}</div>${pages[view]()}`
+ if(view==='social')loadSocial()
 }
 async function perform(fn){
  if(busy)return;busy=true;notice.hidden=true
@@ -204,6 +241,7 @@ async function perform(fn){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
+ if(b.dataset.connect||b.dataset.unlink)return changeSocial(b.dataset.connect||b.dataset.unlink,!!b.dataset.unlink)
  if(b.dataset.queue){queue=b.dataset.queue;render();return}
  if(b.dataset.format){formatFilter=b.dataset.format;render();return}
  const {nav:n,act,id,status}=b.dataset
@@ -258,6 +296,7 @@ document.addEventListener('submit',e=>{
  formatFilter='all';view='campaigns';render();msg('Campania a fost trimisă spre aprobare.')}
  })
 })
+if(backFromSocial)setTimeout(()=>msg(({ok:'Profil conectat. Actualizează lista pentru verificare.',cancel:'Conectare anulată.',duplicate:'Profilul este deja asociat altui creator.',error:'Conectarea nu a reușit. Reîncearcă din Conturi sociale.'})[backFromSocial]),500)
 if(token){main.innerHTML='<button data-nav="logout">Ieșire</button>';perform(()=>rpc())}else login(brand||location.hash==='#signup'?'signup':null)
 async function health(){
  const el=$('#health')
