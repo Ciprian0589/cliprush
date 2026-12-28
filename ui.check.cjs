@@ -15,11 +15,12 @@ const base={
   status:'active',budget_bani:1000000,used_bani:250000,base_rate_bani_per_1000:500,ends_at:soon,
   platforms:[{platform:'instagram',rate_bani_per_1000:500,minimum_views:25000,cap_bani:50000}]}],
  clips:[],social:[]}
-const show=(fixture,view='campaigns',open=null)=>{
+const show=(fixture,view='campaigns')=>{
  env.fx=JSON.parse(JSON.stringify(fixture))
- run(`data=fx;view=${JSON.stringify(view)};openId=${JSON.stringify(open)};render()`)
+ run(`data=fx;view=${JSON.stringify(view)};render()`)
  return get('main').innerHTML
 }
+const openSheet=fixture=>{show(fixture);run("openCampaign('c1')");return get('#sheetBody').innerHTML}
 
 // 1. catalogul e o grila de carduri, nu articole pe toata latimea
 let html=show(base)
@@ -33,21 +34,22 @@ assert.ok(!html.includes('<script>'),'escapare: numele brandului se scurge ca HT
 console.log('Catalog OK')
 
 // 2. detaliul arata brieful; fara cont verificat nu se poate trimite
-html=show(base,'campaign','c1')
-assert.ok(html.includes('Brief destul de lung'),'detaliul nu arata brieful')
-assert.ok(html.includes('Toate campaniile'),'lipseste butonul de intoarcere')
+html=openSheet(base)
+assert.ok(html.includes('Brief destul de lung'),'fereastra nu arata brieful')
+assert.equal(get('#sheetTitle').textContent,'Campanie de test','titlul ferestrei')
+assert.ok(!show(base).includes('Brief destul de lung'),'brieful nu trebuie sa ramana in pagina')
 assert.ok(html.includes('Conectează un cont social'),'ar trebui sa ceara cont verificat')
 assert.ok(!html.includes('Trimite spre verificare'),'nu oferi formularul fara cont verificat')
-console.log('Detaliu fara cont verificat OK')
+console.log('Fereastra de campanie OK')
 
 // 3. cu un cont valid apare formularul
 const withSocial={...base,social:[{provider:'instagram',display_name:'@ciprian',followers:14419,
  engagement_rate:2.025,expires_at:soon,connected_at:'2026-12-28T21:00:00Z'}]}
-html=show(withSocial,'campaign','c1')
+html=openSheet(withSocial)
 assert.ok(html.includes('Trimite spre verificare'),'formularul lipseste desi contul e verificat')
 assert.ok(!html.includes('Conectează un cont social'),'nu mai cere cont, e deja conectat')
 // un cont expirat nu conteaza
-html=show({...base,social:[{provider:'instagram',display_name:'@x',expires_at:'2020-01-01T00:00:00Z'}]},'campaign','c1')
+html=openSheet({...base,social:[{provider:'instagram',display_name:'@x',expires_at:'2020-01-01T00:00:00Z'}]})
 assert.ok(html.includes('Conectează un cont social'),'un cont expirat nu trebuie sa dea drept de trimitere')
 console.log('Conditionarea trimiterii OK')
 

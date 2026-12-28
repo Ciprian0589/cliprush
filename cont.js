@@ -12,7 +12,7 @@ if(backFromSocial){
  history.replaceState(null,'','cont.html')
  if(token)view='social'
 }
-let socialSeq=0,social=[],openId=null
+let socialSeq=0,social=[]
 const verifiedSocial=()=>social.some(x=>Date.parse(x.expires_at)>Date.now())
 async function socialRequest(action,provider){
  const response=await fetch('/api/social',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action,provider})})
@@ -70,6 +70,15 @@ function profilePage(pr,r,clips){
   <button class="go">Salvează profilul</button></form></details>
  <button data-nav="logout">${icon('logout')}Ieșire</button></article>`
 }
+function openCampaign(id){
+ const c=(data&&data.campaigns||[]).find(x=>x.id===id)
+ if(!c)return
+ const top=$('#sheetTitle'),body=$('#sheetBody'),box=$('#sheet')
+ if(top)top.textContent=c.title
+ if(body)body.innerHTML=campaign(c,data.profile.account_role)
+ if(box&&box.showModal)box.showModal()
+}
+function closeSheet(){const box=$('#sheet');if(box&&box.close)box.close()}
 function refreshSocial(p){
  perform(async()=>{await socialRequest('refresh',p);await loadSocial();msg('Cifrele au fost actualizate.')})
 }
@@ -290,7 +299,6 @@ function render(){
  if(!p)return profile()
  const r=p.account_role, creator=r==='creator', owner=r==='brand'
  if(view==='social'&&!creator)view='home'
- if(view==='campaign'&&!campaigns.some(x=>x.id===openId))view='campaigns'
  const active=campaigns.filter(available), count=clips.filter(pending).length
  const button=(k,title=pageNames[k],cl='')=>`<button class="${cl}" data-nav="${k}" ${k===view?'aria-current="page"':''}>${icon(k)}${title}</button>`
  const action=owner?button('create','Campanie nouă','go'):creator?button('campaigns','Trimite un clip','go'):button('safety','Centru antifraudă','go')
@@ -309,11 +317,10 @@ function render(){
  stats:()=>stats+'<h2>Rezultate pe platforme</h2><div class="grid">'+Object.entries(net).map(([k,t])=>{const arr=clips.filter(x=>x.platform===k),measured=arr.filter(x=>x.views!=null);return `<article><h3>${t}</h3>Clipuri · ${arr.length}<p>Vizualizări · ${measured.length?measured.reduce((n,x)=>n+Number(x.views),0).toLocaleString('ro-RO'):'—'}</p></article>`}).join('')+'</div><p>Se însumează doar vizualizările raportate.</p>',
  activity:()=>[...clips,...campaigns].sort((a,b)=>Date.parse(b.submitted_at||b.created_at)-Date.parse(a.submitted_at||a.created_at)).map(x=>`<article class="line"><span>${x.platform?net[x.platform]:'Campanie'} · ${esc(x.title)}</span><span class="tag">${labels[x.status]||'Ciornă'}</span>${button(x.platform?'clips':'campaigns','Deschide')}</article>`).join('')||blank('activity','Nicio activitate deocamdată','Aici poți verifica starea campaniilor și a clipurilor.',button('campaigns')),
  profile:()=>profilePage(p,r,clips),
- campaign:()=>{const c=campaigns.find(x=>x.id===openId);return c?button('campaigns','← Toate campaniile')+campaign(c,r):empty},
  wallet:()=>blank('wallet','Sold indisponibil','Plățile și retragerile nu sunt încă activate. Sumele din calculatorul demo sunt estimări.',button('clips','Verifică postările')),
  guide:()=>intro+button('campaigns','Vezi campaniile'),create:()=>owner?create():''
  }
- main.innerHTML=`<div class="line"><div><small>STUDIO · ${labels[r]}</small><h1>${view==='home'?'Salut, '+esc(p.display_name)+'!':view==='campaign'?esc((campaigns.find(x=>x.id===openId)||{}).title||'Campanie'):view==='clips'&&creator?'Clipurile mele':pageNames[view]}</h1></div>${view==='create'?'':owner&&active.length?action:button('refresh','Actualizează')}</div>${pages[view]()}`
+ main.innerHTML=`<div class="line"><div><small>STUDIO · ${labels[r]}</small><h1>${view==='home'?'Salut, '+esc(p.display_name)+'!':view==='clips'&&creator?'Clipurile mele':pageNames[view]}</h1></div>${view==='create'?'':owner&&active.length?action:button('refresh','Actualizează')}</div>${pages[view]()}`
  if(view==='social')loadSocial()
 }
 async function perform(fn){
@@ -322,9 +329,11 @@ async function perform(fn){
  try{await fn()}catch(err){msg(err instanceof TypeError?'Conexiune indisponibilă. Reîncearcă.':err.message)}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
 }
 document.addEventListener('click',e=>{
+ if(e.target.id==='sheet')return closeSheet()   // clic pe fundal
  const b=e.target.closest('button');if(!b)return
  if(b.dataset.refresh)return refreshSocial(b.dataset.refresh)
- if(b.dataset.open){openId=b.dataset.open;view='campaign';window.scrollTo(0,0);return render()}
+ if(b.dataset.open)return openCampaign(b.dataset.open)
+ if(b.dataset.close)return closeSheet()
  if(b.dataset.connect||b.dataset.unlink)return changeSocial(b.dataset.connect||b.dataset.unlink,!!b.dataset.unlink)
  if(b.dataset.queue){queue=b.dataset.queue;render();return}
  if(b.dataset.format){formatFilter=b.dataset.format;render();return}
@@ -372,7 +381,7 @@ document.addEventListener('submit',e=>{
  await rpc(action,{...d,id,expected:x.status,last:x.checks[0]?.id??null,verified:!!d.verified})
  msg(action==='sample'?'Observația a fost înregistrată.':'Decizia a fost salvată.');return
  }
- if(f.id.startsWith('clip-')){await rpc('submit',{organic:!!d.organic,url:d.url,campaign:f.id.slice(5)});view='clips';render();msg('Clipul a fost trimis.');return}
+ if(f.id.startsWith('clip-')){await rpc('submit',{organic:!!d.organic,url:d.url,campaign:f.id.slice(5)});closeSheet();view='clips';render();msg('Clipul a fost trimis.');return}
  if(f.id==='campaign'){
  const platforms={}
  for(const v in net)if(d['use'+v])platforms[v]=d[v]?cents(d[v]):''
