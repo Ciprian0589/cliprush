@@ -41,6 +41,39 @@ async function creator(uid){
  const rows=await rest('profiles?select=account_role&id=eq.'+uid)
  check(rows[0]?.account_role==='creator',403,'rol='+(rows[0]?.account_role??'lipsa'))
 }
+const bearer=t=>({headers:{Authorization:'Bearer '+t}})
+// Imbogatirea profilului nu trebuie sa blocheze conectarea: daca pica, logam si mergem mai departe.
+async function soft(fn){try{return await fn()}catch(e){console.error('[social] optional',(e&&e.message)||e);return null}}
+function summarize(me,posts){
+ const num=v=>Number.isFinite(Number(v))&&Number(v)>=0?Math.trunc(Number(v)):null
+ const recent=(Array.isArray(posts)?posts:[]).filter(x=>x&&Number.isFinite(Number(x.like_count))).slice(0,12)
+ const n=recent.length
+ const mean=k=>n?recent.reduce((t,x)=>t+Number(x[k]||0),0)/n:null
+ const likes=mean('like_count'),comments=mean('comments_count')
+ const followers=num(me&&me.followers_count)
+ // Meta nu da niciodata engagement calculat. Aprecieri plus comentarii, raportat la followeri, in procente.
+ const rate=n&&followers?Math.min(999.999,100*(likes+comments)/followers):null
+ const round=(v,d)=>v===null?null:Number(v.toFixed(d))
+ return {account_type:(me&&me.account_type)||null,avatar_url:(me&&me.profile_picture_url)||null,
+  followers,follows:num(me&&me.follows_count),media_count:num(me&&me.media_count),
+  avg_likes:round(likes,2),avg_comments:round(comments,2),engagement_rate:round(rate,3),sampled_posts:n}
+}
+const history=x=>({followers:x.followers,follows:x.follows,media_count:x.media_count,
+ avg_likes:x.avg_likes,avg_comments:x.avg_comments,engagement_rate:x.engagement_rate,sampled_posts:x.sampled_posts})
+async function snapshot(c,token){
+ if(!c.ig){
+  const info=await soft(()=>call('https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url,follower_count,following_count,likes_count,video_count',bearer(token)))
+  const u=(info&&info.data&&info.data.user)||null
+  return u?summarize({followers_count:u.follower_count,follows_count:u.following_count,media_count:u.video_count,profile_picture_url:u.avatar_url},[]):null
+ }
+ const me=await soft(()=>call('https://graph.instagram.com/me?fields=account_type,profile_picture_url,followers_count,follows_count,media_count',bearer(token)))
+ const media=await soft(()=>call('https://graph.instagram.com/me/media?limit=25&fields=id,media_type,timestamp,like_count,comments_count',bearer(token)))
+ return me||media?summarize(me||{},(media&&media.data)||[]):null
+}
+async function store(uid,p,stats){
+ await rest('social_connections?creator_id=eq.'+uid+'&provider=eq.'+p,'PATCH',{...stats,profile_synced_at:new Date().toISOString()})
+ await soft(()=>rest('social_profile_snapshots','POST',{creator_id:uid,provider:p,...history(stats)}))
+}
 async function exchange(c,code){
  const common={client_secret:c.secret,grant_type:'authorization_code',code,redirect_uri:c.redirect}
  if(c.ig){
@@ -93,6 +126,8 @@ module.exports=async function social(req,res){
    await rest('social_connections?on_conflict=creator_id,provider&select=provider','POST',{
     creator_id:s.uid,provider:p,external_id:id,display_name:name,credentials,
     expires_at:new Date(Date.now()+result.expires_in*1000).toISOString(),connected_at:new Date().toISOString()})
+   const stats=await snapshot(c,result.access_token)
+   if(stats)await soft(()=>store(s.uid,p,stats))
    return finish('ok')
   }
   check(req.headers.origin===origin&&req.headers['content-type']?.startsWith('application/json'),403)
@@ -105,7 +140,7 @@ module.exports=async function social(req,res){
   const path='social_connections?creator_id=eq.'+uid
   const {action}=req.body
   if(action==='list'){
-   const accounts=await rest(path+'&select=provider,display_name,connected_at,expires_at')
+   const accounts=await rest(path+'&select=provider,display_name,connected_at,expires_at,account_type,avatar_url,followers,follows,media_count,avg_likes,avg_comments,engagement_rate,sampled_posts,profile_synced_at')
    return res.json({accounts,available:providers.filter(x=>config(x).id&&config(x).secret)})
   }
   check(valid)
@@ -113,6 +148,18 @@ module.exports=async function social(req,res){
    cookie(p,'',0)
    await rest(path+'&provider=eq.'+p,'DELETE')
    return res.json({ok:true})
+  }
+  if(action==='refresh'){
+   check(c.secret,503,'config')
+   const rows=await rest(path+'&provider=eq.'+p+'&select=external_id,credentials,expires_at')
+   const row=rows&&rows[0]
+   check(row,404,'conexiune inexistenta')
+   check(Date.parse(row.expires_at)>Date.now(),409,'token expirat')
+   const tok=crypt(c.secret,'tokens:'+p+':'+uid+':'+row.external_id,row.credentials,true)
+   const stats=await snapshot(c,tok.access)
+   check(stats,502,'profil indisponibil')
+   await store(uid,p,stats)
+   return res.json({ok:true,...stats})
   }
   check(action==='start')
   check(c.id&&c.secret,503)
@@ -123,7 +170,7 @@ module.exports=async function social(req,res){
    {client_key:c.id,scope:'user.info.basic'})})
   return res.json({url:(c.ig?'https://www.instagram.com/oauth/authorize?':'https://www.tiktok.com/v2/auth/authorize/?')+params})
  }catch(e){
-  console.error('[social]',req.method,req.url,'status='+(e&&e.status),(e&&e.message)||e,(e&&e.cause&&e.cause.message)||'')
+  console.error('[social]',req.method,req.url.split('?')[0],'status='+(e&&e.status),(e&&e.message)||e,(e&&e.cause&&e.cause.message)||'')
   if(callback)return finish(e.status===409?'duplicate':'error')
   res.status(e.status||502).json({error:'social_unavailable'})
  }
